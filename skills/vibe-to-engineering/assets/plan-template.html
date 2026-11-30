@@ -10,7 +10,7 @@
   - Keep the file static and self-contained: no scripts or event handlers, no external stylesheets, fonts or images,
     and no meta lines besides the two in the head.
   - Start with the output of scripts/plan_trees.py (a JSON change list on stdin). It fills the two full trees,
-    file totals, and the path and change columns of the every-file table from the same measured inventory.
+    all line and file totals, largest files, folder rows and the paths, changes and sizes in the file table.
   - Trees: plain text from `checkpoint.py tree`, without its title line and its closing count lines (the page's
     legend and section 3 say the same). On the overview page each tree holds about 30 lines at most
     (`tree --depth 2` shortens one); a longer tree is not hidden, it spills visibly, so look at the page.
@@ -18,7 +18,7 @@
     [ignored], [nested repository] and [the skill's own folder]: they show what the migration never touches.
   - Severity and risk badges: class "material" or "minor"; "high", "medium" or "low".
 -->
-<html lang="en">
+<html lang="en" class="v2e-plan-2">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -147,6 +147,10 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .badge.material, .badge.high { background: var(--material-bg); color: var(--material-ink); }
 .badge.minor, .badge.medium { background: var(--minor-bg); color: var(--minor-ink); }
 .badge.low { background: var(--low-bg); color: var(--low-ink); }
+
+#folder-lines .badge { background: var(--wash); color: var(--ink); white-space: normal; }
+#folder-lines .uncertain, #folder-lines .shrank { background: var(--minor-bg); }
+#folder-lines .new, #folder-lines .grew { background: var(--low-bg); }
 
 /* phases */
 .phase { border: .8pt solid var(--soft); border-radius: 2mm; padding: 3.4mm 4mm 1mm; margin: 0 0 5mm; break-inside: avoid; }
@@ -311,6 +315,19 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
   <p>{{TREE_TOTALS}}</p>
   <pre class="tree full-tree">{{FULL_TREE_AFTER}}</pre>
 </section>
+<section class="sheet" id="folder-lines">
+  <h2>Lines in every folder: before and after</h2>
+  <p>Before counts are measured. The after column carries those counts forward for unchanged files and moves. Changed text uses the proposed estimates. Ranges add their lower and upper ends separately.</p>
+  <p>Files and direct lines belong to the folder containing each saved file. Add the direct rows to get the project total. The including-subfolders column counts descendants too. Do not add these rows together because they overlap. Change and status use these inclusive lines.</p>
+  <p>Binary files, secret files and symbolic links count as files without measured lines. Ignored files, nested repositories and the skill’s own folder are outside the totals. Overlapping estimates can leave the largest file uncertain. The summary names up to two candidates and counts the others.</p>
+  <table>
+    <colgroup><col style="width:24%"><col style="width:13%"><col style="width:17%"><col style="width:18%"><col style="width:14%"><col style="width:14%"></colgroup>
+    <thead><tr><th>Folder</th><th class="num">Files<br>before → after</th><th class="num">Lines directly in folder<br>before → after</th><th class="num">Lines including subfolders<br>before → after</th><th class="num">Change</th><th>Status</th></tr></thead>
+    <tbody>
+      {{FOLDER_LINE_ROWS}}
+    </tbody>
+  </table>
+</section>
 <section class="sheet" id="files">
   <h2><span class="n">3</span>Every file: before → after</h2>
   <p class="lead">Every file in the project, including the ones the migration never touches. Totals, from <span class="path">checkpoint.py tree --current</span>: {{FILE_TOTALS}}</p>
@@ -344,6 +361,7 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
       <!-- /repeat -->
     </tbody>
   </table>
+  {{UNMEASURED_OUTPUTS}}
   <h3 id="owners">Who owns each job</h3>
   <table>
     <colgroup><col style="width:28%"><col style="width:36%"><col style="width:36%"></colgroup>
@@ -354,6 +372,14 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
       <!-- /repeat -->
     </tbody>
   </table>
+</section>
+
+<section class="sheet" id="access-review">
+  <h2>Who can open what?</h2>
+  <p id="access-coverage">{{ACCESS_COVERAGE}}</p>
+  <!-- For a project with access entries, replace the following paragraph with the six-column table in references/access-review.md. -->
+  <p id="access-na">Not applicable — {{ACCESS_REASON_WITH_EVIDENCE}}</p>
+  <p>This page comes from reading the code. It does not prove that the project is protected. Only a test with separate fake users on a private copy can show whether these checks work.</p>
 </section>
 
 <!-- ============ Migration phases ============ -->

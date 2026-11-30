@@ -973,6 +973,29 @@ class MapPortable(MapUpdateCases, MapFixture, unittest.TestCase):
         self.assertRegex(self.phase_card(text, 1), r"Actual:\s*3\b")
         self.assertNotIn("Actual:", self.phase_card(text, 2))
 
+    def test_current_form_map_uses_plan_line_rule_before_and_after_a_phase(self):
+        large = self.project / "src" / "large.py"
+        large.write_bytes(("example\r\n" * 20).encode("utf-16"))
+        # The archived form still uses its original byte-based count.
+        self.assert_refuses("source line count differs")
+        self.plan.write_text(self.plan.read_text(encoding="utf-8").replace(
+            "<html>", '<html class="v2e-plan-2">'), encoding="utf-8")
+        self.fingerprint_plan()
+        self.write_mapping()
+        self.write_ledger(APPROVAL)
+        self.assert_states(self.map_text(), "Waiting", "Waiting")
+
+        self.write_ledger(APPROVAL, "PHASE 1 COMPLETE")
+        output = self.project / "src" / "flow.py"
+        for data, expected in (("a\r\nb\r\n".encode("utf-32"), "2"), (b"a\rb", "2"),
+                               ("a\nb\n".encode("utf-16"), "2"), (b"", "0"), (b"\x00", "binary")):
+            with self.subTest(data=data):
+                output.write_bytes(data)
+                self.assertIn("Actual: " + expected, self.phase_card(self.map_text(), 1))
+        with mock.patch.object(self.renderer, "project_file") as opener:
+            self.assertEqual(self.renderer.actual_lines(self.project, "ignored.key", True), "secret file")
+            opener.assert_not_called()
+
     def test_approved_characterization_check_in_state_folder_can_be_mapped(self):
         path = ".vibe-to-engineering/checks/check_cli.py"
         file = self.specification["phases"][0]["files"][0]

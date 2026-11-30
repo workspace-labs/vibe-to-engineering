@@ -1,5 +1,15 @@
 # Skill validation evidence
 
+## Folder lines and access, Round 1 — 2026-11-30
+
+The 0.8.0-dev candidate started on `8309eaa`. The base passed 274 portable tests. Apple Python 3.9.6 and Homebrew Python 3.12.14 each ran **293 portable tests** on macOS arm64, with 32 required groups and zero failures, errors or skips.
+
+- A two-file plan on the base left the cover counts unfilled. The candidate generated two files and five lines on both sides, including a saved historical plan. Across 150 additional synthetic projections, the sum of file rows and direct folder rows and the bounds of the largest text file agreed with independent calculations.
+- Seventeen measurement tests covered saved documentation, encoding, protected identities, Git ignore inputs and changed files and directories. A file-open spy observed only the ordinary control in the mixed protected-file fixture. The helper also refused an unrelated untracked file when its byte size made it indistinguishable from a possible protected copy.
+- In the archived base, removing the new access section reached browser lookup. On the candidate this stopped before lookup. A synthetic older approved plan passed its resume approval check, reprinted, generated a map and produced final evidence with a stand-in browser. Its plan bytes stayed identical.
+- Native discovery found **647 methods**. The isolated selection ran **620**, with **616 passes, four failures, zero errors and zero skips**. Three print failures reported Chrome exit `-6`; the confidential print case emitted a redacted diagnostic. The stock native runner stopped at the missing pinned-reader directory. The 27 methods outside the selection included four pinned-reader cases and 23 active boundary or substitution fixtures. The delivery lists the exact methods. Windows and Ubuntu were not run.
+- Both synthetic HTML samples passed the form and static rendering checks. The larger plan had 49 folder rows plus the total, 48 files on each side and 157 measured lines against 158–162 estimated lines. Both samples regenerated identically and their exact and ranged map allocations validated. Printed A4 layout remains unverified.
+
 ## Round 2 Fix 1 — 2026-11-30
 
 The reviewed 0.7.1-dev working tree on base `163a679` passed 271 portable tests on Apple Python before G1. Claude separately reported 602 native passes and inspected the printed samples on that earlier candidate.

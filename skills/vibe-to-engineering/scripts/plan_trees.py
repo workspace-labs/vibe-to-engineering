@@ -13,20 +13,15 @@ import re
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checkpoint
-from plan_changes import PlanError, parse_changes, prefixes, project_changes
+from plan_changes import PlanError, parse_changes, prefixes, project_changes, unique_fields
+from plan_lines import Side, folder_rows, number, project_lines
+from plan_measure import admit_project, measure_saved
 from private_names import IncompleteMapping, load_name_map
 from treeview import display_path, html_rows, html_text, inventory_summary, layout, plural
 
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "assets/plan-template.html"
 GROUP_FROM_SAVED_FILES = 100
-
-
-def unique_fields(pairs):
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise PlanError("a change repeats a JSON field")
-    return result
 
 
 def totals_text(t):
@@ -60,33 +55,80 @@ def saved_table_marks(projection):
     return marks
 
 
-def every_file_rows(template, before_rows, projection, names):
+def every_file_rows(template, before_rows, projection, names, before, after):
     start = template.index('<tr><td class="path">{{FILE_PATH}}</td>')
     end = template.index("</tr>", start) + len("</tr>")
     prototype = template[start:end]
     changes = {row.path: row.mark for row in before_rows if row.kind not in ("folder", "saved")}
-    changes.update(saved_table_marks(projection))
+    saved_marks = saved_table_marks(projection)
+    changes.update(saved_marks)
     rows = []
     for index, (path, mark) in enumerate(sorted(changes.items(), key=lambda item: display_path(item[0], names)), 1):
-        row = re.sub(r"\{\{(FILE_(?:LINES|HOLDS)_(?:NOW|AFTER))\}\}",
+        row = re.sub(r"\{\{(FILE_HOLDS_(?:NOW|AFTER))\}\}",
                      lambda m: "{{%s_%d}}" % (m.group(1), index), prototype)
+        grouped = path in saved_marks and path.endswith(b"/")
+        row = row.replace("{{FILE_LINES_NOW}}", html_text(before.cell(path, grouped)))
+        row = row.replace("{{FILE_LINES_AFTER}}", html_text(after.cell(path, grouped)))
         rows.append(row.replace("{{FILE_PATH}}", html_text(display_path(path, names)))
                     .replace("{{FILE_CHANGE}}", html_text(mark)))
     return template[:start] + "\n".join(rows) + template[end:]
 
 
-def render_plan(found, changes, state, names=None):
+def allocation_rows(template, changes, after, names):
+    """Give each mapped destination the bounds already shown in its file row."""
+    start = template.index('<tr><td class="path">{{NEW_FILE_PATH}}</td>')
+    end = template.index("</tr>", start) + len("</tr>")
+    prototype = template[start:end]
+    rows, unmeasured = [], []
+    index = 0
+    for change in changes:
+        destinations = [change.source] if change.op == "edit" else change.destinations
+        for path in destinations:
+            index += 1
+            size = after.files[path]
+            label = html_text(display_path(path, names))
+            if isinstance(size, str):
+                unmeasured.append('<tr><td class="path">%s</td><td>%s</td><td>{{NEW_FILE_WHY_%d}}</td></tr>'
+                                  % (label, html_text(size), index))
+                continue
+            row = prototype.replace("{{NEW_FILE_PATH}}", label)
+            bounds = number(*size) + (" line" if size == (1, 1) else " lines")
+            row = row.replace("{{NEW_FILE_LINES_LOW}}–{{NEW_FILE_LINES_HIGH}} lines", bounds)
+            row = re.sub(r"\{\{(NEW_FILE_[A-Z_]+)\}\}", lambda m: "{{%s_%d}}" % (m[1], index), row)
+            if change.op in ("move", "edit"):
+                row = "<!-- optional allocation row -->\n" + row + "\n<!-- /optional allocation row -->"
+            rows.append(row)
+    extra = ""
+    if unmeasured:
+        extra = ("<h3>Changed files without line counts</h3><table><thead><tr><th>File</th><th>Kind</th>"
+                 "<th>Purpose</th></tr></thead><tbody>\n" + "\n".join(unmeasured) + "\n</tbody></table>")
+    return (template[:start] + "\n".join(rows) + template[end:]).replace("{{UNMEASURED_OUTPUTS}}", extra)
+
+
+def render_plan(found, changes, state, names=None, *, measured):
     options = dict(ignored=found.ignored, nested=found.nested,
                    state_dir=checkpoint.STATE_DIR.encode() if state else None, names=names)
     before_rows = layout(sorted(found.files), **options)
     folded = {row.path for row in before_rows if row.kind == "folded"}
     projection = project_changes(found, changes, folded, names)
     after_rows = layout(sorted(projection.after), fold_only=folded, **options)
-    populated = every_file_rows(TEMPLATE.read_text(encoding="utf-8"), before_rows, projection, names)
+    if measured.keys() != projection.before.keys():
+        raise PlanError("measurements do not cover the saved inventory")
+    old, new = project_lines(measured, changes)
+    before, after = Side(old, before_rows), Side(new, after_rows)
+    populated = every_file_rows(TEMPLATE.read_text(encoding="utf-8"), before_rows, projection, names, before, after)
+    populated = allocation_rows(populated, changes, after, names)
     fields = {"FULL_TREE_BEFORE": html_rows(before_rows, projection.before),
               "FULL_TREE_AFTER": html_rows(after_rows, projection.after),
               "FILE_TOTALS": inventory_summary(found.files, found.ignored, found.nested, before_rows),
-              "TREE_TOTALS": totals_text(projection.totals)}
+              "TREE_TOTALS": totals_text(projection.totals),
+              "FILES_TOUCHED": str(sum(projection.totals[k] for k in ("moved", "split", "edited"))),
+              "FOLDER_LINE_ROWS": folder_rows(before, after, names)}
+    for suffix, side in (("BEFORE", before), ("AFTER", after)):
+        total = side.inclusive[b""]
+        fields["TOTAL_FILES_" + suffix] = str(total.files)
+        fields["TOTAL_LINES_" + suffix] = total.count()
+        fields["LARGEST_FILE_" + suffix] = html_text(side.largest(names))
     for name, value in fields.items():
         populated = populated.replace("{{" + name + "}}", value)
     if names:
@@ -96,9 +138,9 @@ def render_plan(found, changes, state, names=None):
 
 def build_plan(project, data, names=None):
     changes = parse_changes(data, project, names)
+    reader = admit_project(project)
     with checkpoint.current_inventory_view(project) as (store, git_project):
         found = checkpoint.survey(project, store, git_project)
-        document = render_plan(found, changes, os.path.lexists(project / checkpoint.STATE_DIR), names)
         proposed = [path for row in changes for path in row.destinations if path != row.source]
         if proposed:
             # Even a path absent today can match the project's existing ignore rules.
@@ -108,7 +150,9 @@ def build_plan(project, data, names=None):
                                     ok=(0, 1), quiet=True, **view)
             if result.stdout:
                 raise PlanError("a planned destination matches the project's ignore rules")
-    return document
+        measured = measure_saved(project, found, git_project, reader=reader)
+        return render_plan(found, changes, os.path.lexists(project / checkpoint.STATE_DIR), names,
+                           measured=measured)
 
 
 def main(argv=None):

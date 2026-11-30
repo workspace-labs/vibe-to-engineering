@@ -285,6 +285,8 @@ def render_plan(argv, names=None, *, project=None):
               "file, while it prints: %s. A plan is static and self-contained — remove it; text that shows code is "
               "written with &lt; and &gt;." % ", ".join(problems[:10]), file=sys.stderr)
         return 1
+    from plan_access import check_access_form
+    check_access_form(text)
     requested_pdf = Path(argv[2])
     pdf = output_path(requested_pdf, html)
     from checkpoint import STATE_DIR, require_untracked_state

@@ -16,7 +16,7 @@ the approval and generates the Migration Map. For a project you explicitly confi
 and uses synthetic secrets, the approval also covers the verified recovery baseline and Phase 1.
 On entry and resume, `check-approval` verifies the current plan against the active approval before backup or execution. Runner enrollment requires a separate human decision. Every later phase has its own approval.
 
-The 0.7.1-dev candidate keeps diagnosis, target design and final review aligned with engineering standard
+The 0.8.0-dev candidate keeps diagnosis, target design and final review aligned with engineering standard
 **1.18.0**, including its layout map and ten project-type trees. File-size alarms live only in §7 of
 that standard; this skill keeps no number of its own. The versioned references are
 bundled for offline use; plans record the source commit and the selected project tree.
@@ -36,7 +36,8 @@ a disposable project with synthetic secrets. See the [validation results](TEST-E
 - **Plans before it touches anything.** A justified migration gets current and target trees, a before → after file inventory, phased steps and an `Engineering-Migration-Plan.pdf`. The PDF shows CURRENT → MIGRATION → TARGET on one page, measured and estimated file and line totals, per-file line counts and source evidence for every new file. Then it stops at `AWAITING HUMAN APPROVAL`.
 - **Flags long files without judging them.** In the before → after table, every proposed file estimated at over 400 lines is marked a review candidate with its jobs listed. The number is the standard's review alarm. File size alone is not a finding, and a file with one job stays whole.
 - **Warns when the proof is thin.** A check result that is old, or that never exercises what the plan changes the way it is really used (storage checked with a page reload but never with a full restart), gets a `VERIFICATION WARNING`. It is never reported as a pass, and the human decides whether to add the check or accept the gap. An accepted gap stays in every report and the migration ends as `COMPLETE WITH ACCEPTED VERIFICATION GAPS`, never as ALL GREEN.
-- **Shows the whole proposed change.** A read-only inventory and one change list generate the full before tree, the planned after tree, and the file/change columns. Both trees can continue across pages.
+- **Shows the whole proposed change.** A read-only inventory and one change list generate the trees, line counts for each file and folder, project totals and largest-file candidates. A size estimate can be a range. Existing documentation, reports and proof files count under the same rules as source code.
+- **Reports who can open private data.** Inspection records each way in, the expected access and the server or database evidence. Missing checks reach the owner first, including when the structure needs no migration. [Access review](skills/vibe-to-engineering/references/access-review.md)
 - **Measures the result.** After the outcome is recorded, a separate evidence page compares the stored baseline and verified final checkpoint. It shows file and line counts by folder alongside the exact outcome and its exceptions.
 - **Maps the approved plan.** The separate Migration Map shows which old ranges feed each planned file, the line estimates and the phase states recorded in the ledger. It refreshes as a phase starts, completes or fails, and after a restore or stop.
 - **Verifies a recovery baseline.** After approval and explicit confirmation that the project is disposable with synthetic secrets, it saves the recovery contract's covered files, including uncommitted work in that set, and proves those files restore byte for byte. Ignored files and nested repositories are outside that saved set; checkpoints do not comprehensively back up local data or secrets. It refuses when it cannot account for the covered files or a nested repository has uncommitted work.
@@ -237,6 +238,7 @@ skills/vibe-to-engineering/
 ├── references/
 │   ├── engineering-standard.md      how a project's structure is judged
 │   ├── migration-plan.md            target design, phases, verification, the plan document
+│   ├── access-review.md             source evidence for access to private data and privileged actions
 │   ├── recovery.md                  the recovery contract, store format and platforms
 │   ├── stage1-acceptance.md         the NEW-5 stage-1 acceptance evidence, for the independent review
 │   ├── supported-checks.md          the checks revalidated to run, and the revalidation gate
@@ -249,7 +251,11 @@ skills/vibe-to-engineering/
 │   ├── nested.py                    nested repositories
 │   ├── watched.py                   ignored files: watched, not saved
 │   ├── treeview.py                  the tree view
-│   ├── plan_trees.py                current inventory and planned changes → full plan trees
+│   ├── plan_trees.py                generates plan trees, file rows, allocations and project totals
+│   ├── plan_file_reader.py          verifies working-file identity during reads
+│   ├── plan_measure.py              identifies protected inputs and measures saved files
+│   ├── plan_lines.py                combines measured counts and estimated ranges by folder
+│   ├── plan_access.py               checks the current plan’s access form before printing
 │   ├── migration_evidence.py        final checkpoint comparison → evidence page
 │   ├── evidence.py                  runs a check and keeps its output, secrets masked
 │   ├── emission.py                  protects assembled output and retains recoverable result facts

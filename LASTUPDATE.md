@@ -1,5 +1,11 @@
 # Latest update — 2026-11-30
 
+## Folder lines and access, Round 1
+
+The **0.8.0-dev** plan helper measures saved text, carries estimates through file and folder totals, and fills the sizes for mapped outputs. Each folder shows direct and inclusive lines. Plans now include a source-reading report on access to private data and privileged actions. Earlier approved plans use their original form when reprinted.
+
+Both Python versions passed 293 portable tests. The native selection passed 616 of 620 tests. Four PDF checks failed in the sandbox. The two synthetic print fixtures cover a ranged plan with 49 folder rows and a three-file project with an evidenced access exception. [Round 1 validation](TEST-EVIDENCE.md)
+
 ## Round 2 Fix 1 — ordinary stale links
 
 In **0.7.1-dev**, an ordinary broken or looping link allows checks to run when the operating system reports a missing target or a link loop. An unreadable secret-named link or a permission error still stops the check before launch and gives the reason. A folder link must still resolve to a directory the scan visited.

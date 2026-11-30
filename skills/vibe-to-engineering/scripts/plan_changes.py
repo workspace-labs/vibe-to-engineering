@@ -11,7 +11,7 @@ class PlanError(ValueError):
 
 
 Projection = namedtuple("Projection", "before after totals")
-Change = namedtuple("Change", "op source destinations")
+Change = namedtuple("Change", "op source destinations estimates")
 
 
 def path_key(path):
@@ -37,6 +37,40 @@ def relative_path(value, project, names):
     return rel
 
 
+def estimates_for(row, op, targets):
+    """One size per writable destination. A split preserves the order of its paths."""
+    if op in ("move", "remove"):
+        if "lines" in row:
+            raise PlanError("unexpected lines estimate for " + op)
+        return []
+    if "lines" not in row:
+        raise PlanError("missing lines estimate")
+    sizes = row["lines"] if op == "split" else [row["lines"]]
+    if op == "split" and (not isinstance(sizes, list) or len(sizes) != len(targets)):
+        raise PlanError("a split needs one lines estimate for each destination")
+    bounds = []
+    for size in sizes:
+        if isinstance(size, str) and size in ("binary", "secret file", "symbolic link"):
+            bounds.append(size)
+        elif type(size) is int and size >= 0:
+            bounds.append((size, size))
+        elif (isinstance(size, list) and len(size) == 2 and all(type(n) is int for n in size)
+              and 0 <= size[0] <= size[1]):
+            bounds.append(tuple(size))
+        else:
+            raise PlanError("expected a nonnegative integer, ordered [low, high], or non-text label")
+    return bounds
+
+
+class DuplicateFields:
+    """JSON object with a repeated key. Delay refusal until the enclosing row is known."""
+
+
+def unique_fields(pairs):
+    fields = dict(pairs)
+    return fields if len(fields) == len(pairs) else DuplicateFields()
+
+
 def parse_changes(data, project, names=None):
     if not isinstance(data, list):
         raise PlanError("changes must be a JSON array")
@@ -45,8 +79,10 @@ def parse_changes(data, project, names=None):
     changes = []
     for index, row in enumerate(data, 1):
         try:
+            if isinstance(row, DuplicateFields):
+                raise PlanError("a change repeats a JSON field")
             op = row.get("op") if isinstance(row, dict) else None
-            if not isinstance(op, str) or op not in fields or set(row) != fields[op] | {"op"}:
+            if not isinstance(op, str) or op not in fields or set(row) - {"op", "lines"} != fields[op]:
                 raise PlanError("unknown operation or missing/unexpected fields")
             source = relative_path(row["from"], project, names) if "from" in row else None
             targets = []
@@ -56,7 +92,8 @@ def parse_changes(data, project, names=None):
                 targets = row["to"]
             elif "to" in row:
                 targets = [row["to"]]
-            changes.append(Change(op, source, [relative_path(path, project, names) for path in targets]))
+            destinations = [relative_path(path, project, names) for path in targets]
+            changes.append(Change(op, source, destinations, estimates_for(row, op, destinations)))
         except PlanError as error:
             raise PlanError("row %d: %s" % (index, error)) from error
     return changes
@@ -106,7 +143,8 @@ def project_changes(found, changes, folded, names=None):
     seen, targets = set(), set()
     counts = Counter()
     public = lambda path: display_path(path, names)
-    for index, (op, source, destinations) in enumerate(changes, 1):
+    for index, row in enumerate(changes, 1):
+        op, source, destinations = row.op, row.source, row.destinations
         try:
             if source is not None:
                 namespace.eligible(source)

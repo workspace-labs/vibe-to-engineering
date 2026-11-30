@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.0-dev] - 2026-11-30
+
+- Measure saved working-tree files for the plan and apply estimates from the change list. The plan shows both sides for every file and folder, project totals and largest-file candidates.
+- Add a separate source-reading report on access to private data and privileged actions. New-format plans require a completed access form before printing. Earlier plan formats retain their existing approval and rendering paths.
+
 ## [0.7.1-dev] - 2026-11-30
 
 - Accept a framework folder link in the secret scan only after its real directory was visited in the same walk. The scan prunes folder links and keeps the existing excluded folders. Checks can proceed when an ordinary filename links to a missing target or forms a link loop. Unreadable secret links and other lookup errors still stop the check.

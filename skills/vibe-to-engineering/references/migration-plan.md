@@ -118,17 +118,17 @@ The plan is written for the project's owner, who may not be a developer: plain l
 4. **Target architecture** — the target tree with a one-line responsibility for each folder, and every major decision with its reason and the simpler alternative rejected.
    Include an **Engineering basis**: standard version, source commit, project type, selected
    tree guides, due-at placement decisions and accepted project-specific overrides. This fixes
-   which rules the owner approves and the final reviewer checks. Follow this section with the generated **Full tree: before** and **Full tree: after** pages.
+   which rules the owner approves and the final reviewer checks. Follow this section with the generated **Full tree: before** and **Full tree: after** pages, then **Lines in every folder: before and after**. Its file counts and direct lines sum to the project total. Each inclusive count also contains the rows below it.
 5. **Every file: before → after** — one row per file of the project, the ones the migration never touches included: its path; what happens to it (same · edited · moved → new path · split → parts · removed · new · ignored — never touched · nested repository — never touched); what it holds today and what it will hold afterwards, one line each. Rows are grouped by folder; a dependency or build-output folder is one row, and in a large project a folder whose files all stay the same may be one row (`src/ui/ — 42 files, unchanged`). The totals from the closing line of `checkpoint.py tree --current` stand above it, so the owner can see that no file was left out. Then **who owns each job**: every responsibility — database access, settings, routes, UI, domain rules, tests… — with the file or files that own it today and afterwards. Two owners before and one after is the point of a migration, in one glance. **Review candidates:** estimate the line count of every file the plan creates, moves, renames, edits, merges or splits, as it will be afterwards — a file moved intact and an edit that leaves the length unchanged included. Mark each one estimated at over 400 lines, the review alarm in §7 of the bundled standard, as `review candidate (~N lines)` in its row and list its jobs there; "over" means 401 or more. One estimated at over 1,000 lines (1,001 or more) also carries the written reason §7 asks for — for a cohesive file, that it has one job — or is split by responsibility. The mark asks the owner to look. File size alone is not a finding: a review candidate with one job stays whole.
 
-   Fill the summary's totals box with measured before values and labelled after estimates for files,
-   lines and the largest file. Give the largest file's path and its line count in each column. On every
-   file row, give measured lines today and estimated lines after. Use folder totals for a folder row.
-   Keep the inspection limits on secrets and state any gaps in measured coverage. Under **Why each new
+   The helper fills the summary, largest files, folder table and both line columns of every file row.
+   Use the high end of a range to flag a possible review candidate, showing the full range and the jobs it covers. Under **Why each new
    file exists**, list every new path, the old path and exact line ranges it comes from, the finding ID,
    and why the new file exists. Mark ranges read from the current file as `exact`. Use `not yet exact`
    only when the boundary cannot be known before the split, and give the reason in that row.
-   The owner sees these rows before approval.
+   The owner sees these rows before approval. For an output with no countable text, fill the separate purpose row and describe its place in its phase. The Migration Map allocates text lines only.
+
+   Include **Who can open what?** from [the read-only access review](access-review.md). This separate result reaches the owner with either structural verdict. See that reference for the form and the no-migration report.
 
 6. **Migration phases** — a summary table, then for each phase: objective, findings fixed, changes (old path → new path; what is split into what), files in scope, expected tree afterwards, verification, risks. Then the record the documentation phase leaves in the project: where it goes and its exact text.
 7. **Verification and recovery** — the checks and what a pass means; how the backup and checkpoints work; what happens on a failure; that a restore needs approval.
@@ -147,18 +147,24 @@ The two trees on the overview page are plain text in the checkpoint tool's tree 
    ```json
    [
      {"op":"move","from":"old/format.py","to":"src/format.py"},
-     {"op":"split","from":"report.py","to":["src/read.py","src/write.py"]},
-     {"op":"edit","from":"README.md"},
+     {"op":"split","from":"report.py","to":["src/read.py","src/write.py"],"lines":[[35,45],18]},
+     {"op":"edit","from":"README.md","lines":[20,25]},
      {"op":"remove","from":"old/notes.txt"},
-     {"op":"new","to":"tests/test_format.py"}
+     {"op":"new","to":"tests/test_format.py","lines":16}
    ]
    ```
 
+   Give an `edit` or `new` row one `lines` estimate. Each estimate is a nonnegative integer or a pair `[low, high]` of nonnegative integers with `low <= high`. On a split, supply one entry in destination order for every output, even a source path kept in place. A move carries its measured count. Moves and removals take no estimate. Use the literal `"binary"`, `"symbolic link"` or `"secret file"` for an output of that kind. The file remains in the inventory with a label in its line cell.
+
+   The helper also fills destination paths and sizes in **Why each new file exists**. Keep the rows for new and split text outputs. A move or edit has an optional allocation row. Keep it if the file receives mapped code and otherwise remove the whole marked block. Fill the remaining evidence, finding, phase and reason fields for the retained rows. Exact sizes appear once. Labelled non-text outputs have their own purpose rows and take no line allocation.
+
+   Before measurement includes saved documentation, historical plans, reports and proof files. A count says nothing about the contents as evidence. The helper does not read a saved secret or symbolic link for lines. It checks shared file and index identities first. When an ordinary nonempty file could be a separate copy of a protected file of the same byte length, measurement stops. This may also stop for unrelated files of equal size. The error identifies the inventory position without printing content. A changing or unreadable saved file stops the plan. Inspect a stable working copy with trusted Git configuration.
+
    The tree displays control characters, undecodable bytes and literal backslashes with visible escapes. The change list accepts printable UTF-8 paths with `/` separators. Entries outside that notation remain visible and unchanged.
 
-   Keep both full trees and the file/change cells as generated. Starting at 100 saved files in the measured before inventory, the table gives the highest wholly unchanged folder one row with its saved-file count. A change or planned destination anywhere beneath a folder keeps it open down to its unchanged subfolders. Root files and marked excluded entries keep their own rows. Both full trees still list every saved file.
+   Keep both full trees, all generated counts, and the file/change cells as generated. Starting at 100 saved files in the measured before inventory, the table gives the highest wholly unchanged folder one row with its saved-file count. A change or planned destination anywhere beneath a folder keeps it open down to its unchanged subfolders. Root files and marked excluded entries keep their own rows. Both full trees still list every saved file.
 
-   Fill each row’s measured and estimated counts and descriptions. For a grouped row, total only the saved files it covers, including those in its subfolders. If the migration uses an unchanged grouped file as a source for a mapped file, put its exact public path in a phase’s **From** path cell so the map can verify it. Reconcile the summary, overview and phase allocations with the file rows. To revise a path or action, correct the change list and regenerate. The before tree is measured and the after tree is planned. Only the overview uses the shortened trees.
+   Write the descriptions beside the generated numbers. Changes to a path, operation or estimate require a fresh run of the helper before approval. It adds range endpoints separately. Overlap between largest-file candidates is reported with their paths. Folder direction compares inclusive counts and reads “uncertain” when the range permits different outcomes. If the migration uses an unchanged grouped file as a source for a mapped file, put its exact public path in a phase’s **From** path cell so the map can verify it. Reconcile the summary, overview and phase allocations with the file rows. To revise a path or action, correct the change list and regenerate. The before tree is measured and the after tree is planned. Only the overview uses the shortened trees.
 
    Use section 4’s `planstate.py` with `plan` for the complete HTML, `append-ledger` for each ledger addition and `map-data` for the approved map input. It publishes into the locked state directory and maintains its self-ignore file. Stop on any refusal.
 2. Replace every `{{PLACEHOLDER}}`. Repeat the rows and blocks marked "repeat" as often as needed and delete unused ones. Escape `&`, `<` and `>` in inserted text. Text that really contains two braces is written `&#123;&#123;`.

@@ -18,10 +18,15 @@ SCRIPTS = ROOT / "skills/vibe-to-engineering/scripts"
 with patch.object(sys, "path", [str(SCRIPTS)] + sys.path):
     import checkpoint
     from plan_changes import PlanError, parse_changes, project_changes
-    from plan_trees import render_plan
+    from migration_measure import FileMeasure
     import plan_trees
     import render_pdf
     from private_names import NameMap
+
+
+def render_plan(found, changes, state, names=None):
+    measured = {path: FileMeasure("text", 2) for path in found.files}
+    return plan_trees.render_plan(found, changes, state, names, measured=measured)
 
 
 def blocks(page):
@@ -52,10 +57,10 @@ class PlanTrees(unittest.TestCase):
         return project_changes(self.found, self.changes(data), folded)
 
     def test_full_projection_and_totals_each_account_for_the_inventory(self):
-        data = [{"op": "edit", "from": "src/a"}, {"op": "remove", "from": "src/b"},
+        data = [{"op": "edit", "lines": 3, "from": "src/a"}, {"op": "remove", "from": "src/b"},
                 {"op": "move", "from": "src/c", "to": "app/c"},
-                {"op": "split", "from": "src/d", "to": ["lib/one", "lib/two"]},
-                {"op": "new", "to": "README.md"}]
+                {"op": "split", "lines": [1, 2], "from": "src/d", "to": ["lib/one", "lib/two"]},
+                {"op": "new", "lines": 1, "to": "README.md"}]
         result = self.apply(data)
         self.assertEqual(result.totals, dict(before=5, unchanged=1, edited=1, moved=1, split=1,
                                               removed=1, new=3, retained=0, after=6))
@@ -77,10 +82,12 @@ class PlanTrees(unittest.TestCase):
                             "README.md": "+ new", "src/e": "unchanged", "cache/": "[ignored — 2 files]"}.items():
             self.assertIn('>%s</td><td>%s</td>' % (path, state), table)
         self.assertNotIn("{{FILE_PATH}}", table)
-        self.assertEqual(table.count("{{FILE_LINES_NOW_"), 13)
+        self.assertNotIn("{{FILE_LINES", table)
+        self.assertEqual(table.count('class="num">2</td>'), 8)
+        self.assertIn('>app/c</td><td>→ moved from src/c</td><td class="num">—</td><td class="num">2</td>', table)
 
     def test_retained_split_source_counted_once_on_each_side(self):
-        changes = [{"op": "split", "from": "src/a", "to": ["src/a", "new1", "new2"]}]
+        changes = [{"op": "split", "lines": [1, 2, 3], "from": "src/a", "to": ["src/a", "new1", "new2"]}]
         result = self.apply(changes)
         self.assertEqual((result.totals["split"], result.totals["retained"], result.totals["new"],
                           result.totals["after"]), (1, 1, 2, 7))
@@ -89,9 +96,11 @@ class PlanTrees(unittest.TestCase):
     def test_large_plan_groups_the_highest_unchanged_folder_and_keeps_the_full_trees(self):
         saved = [b"index.py"] + [("archive/series/item-%03d" % i).encode() for i in range(400)]
         page = render_plan(checkpoint.Found(saved, [], [], None),
-                           self.changes([{"op": "edit", "from": "index.py"}]), False)
+                           self.changes([{"op": "edit", "lines": 3, "from": "index.py"}]), False)
         cells = re.findall(r"\{\{FILE_(?:LINES|HOLDS)_(?:NOW|AFTER)_\d+\}\}", page)
-        self.assertEqual(len(cells), 8)
+        self.assertEqual(len(cells), 4)
+        self.assertTrue(all("HOLDS" in cell for cell in cells))
+        self.assertIn('>archive/</td><td>400 files, unchanged</td><td class="num">800</td><td class="num">800</td>', page)
         self.assertEqual(file_rows(page), [("archive/", "400 files, unchanged"), ("index.py", "~ edited")])
         for tree in blocks(page):
             self.assertEqual(len(re.findall(r"item-\d{3}  unchanged", tree)), 400)
@@ -99,7 +108,7 @@ class PlanTrees(unittest.TestCase):
 
     def test_grouping_threshold_counts_only_saved_before_files(self):
         saved = [("keep/file-%03d" % i).encode() for i in range(99)]
-        plus = self.changes([{"op": "new", "to": "root.txt"}])
+        plus = self.changes([{"op": "new", "lines": 1, "to": "root.txt"}])
         def rows(files):
             found = checkpoint.Found(files, [b"logs/ignored"], [b"repo/"], None)
             return file_rows(render_plan(found, plus, True))
@@ -113,8 +122,8 @@ class PlanTrees(unittest.TestCase):
         saved = archived + [b"root", b"src/old", b"src/remove", b"src/pair", b"src/kept/<&>/file",
                             b"src-old/a", b"dst/here", b"dst/keep/a", b"newplace/here", b"parts/here"]
         changes = [{"op": "move", "from": "src/old", "to": "dst/moved"},
-                   {"op": "split", "from": "src/pair", "to": ["src/pair", "parts/other"]},
-                   {"op": "remove", "from": "src/remove"}, {"op": "new", "to": "newplace/file"}]
+                   {"op": "split", "lines": [1, 2], "from": "src/pair", "to": ["src/pair", "parts/other"]},
+                   {"op": "remove", "from": "src/remove"}, {"op": "new", "lines": 1, "to": "newplace/file"}]
         found = checkpoint.Found(saved, [b"Archive/temp", b"Archive/logs/x"], [b"Archive/repo/"], None)
         names = NameMap({"Archive": "private-folder"})
         page = render_plan(found, self.changes(changes, names), True, names)
@@ -156,45 +165,45 @@ class PlanTrees(unittest.TestCase):
 
     def test_ignored_nested_repository_keeps_parent_open_to_a_sibling(self):
         found = checkpoint.Found([], [b"tools/repository/", b"tools/log.tmp"], [], None)
-        data = [{"op": "new", "to": "tools/notes"}]
+        data = [{"op": "new", "lines": 1, "to": "tools/notes"}]
         before, after = blocks(render_plan(found, self.changes(data), False))
         for block in (before, after):
             self.assertIn("repository/  [nested repository]", block)
             self.assertIn("log.tmp  [ignored]", block)
         self.assertIn("notes  + new", after)
         with self.assertRaisesRegex(PlanError, "nested repository"):
-            render_plan(found, self.changes([{"op": "new", "to": "tools/repository/notes"}]), False)
+            render_plan(found, self.changes([{"op": "new", "lines": 1, "to": "tools/repository/notes"}]), False)
 
     def test_missing_or_duplicate_source_refused(self):
         with self.assertRaisesRegex(PlanError, "missing from the measured inventory"):
             self.apply([{"op": "move", "from": "src/absent", "to": "elsewhere"}])
         with self.assertRaisesRegex(PlanError, "duplicate source"):
-            self.apply([{"op": "edit", "from": "src/a"}, {"op": "remove", "from": "src/a"}])
+            self.apply([{"op": "edit", "lines": 3, "from": "src/a"}, {"op": "remove", "from": "src/a"}])
 
     def test_protected_entries_and_their_descendants_refused_in_either_direction(self):
         for path in ("src/tmp", "cache/file", "vendor", "VeNdOr/deep/a", ".vibe-to-engineering/a",
                      ".VIBE-TO-ENGINEERING", "src/.git/config"):
-            for row in ({"op": "edit", "from": path}, {"op": "move", "from": "src/a", "to": path}):
+            for row in ({"op": "edit", "lines": 3, "from": path}, {"op": "move", "from": "src/a", "to": path}):
                 with self.subTest(row=row), self.assertRaisesRegex(PlanError, "ignored|nested|own folder"):
                     self.apply([row])
 
     def test_all_change_fields_validate_paths(self):
         for path in ("/abs", "../escape", "ok/../no", "C:/x", "C:\\x", "\\\\host\\share", "foo//bar", "./a", "bad\nx"):
-            for row in ({"op": "edit", "from": path}, {"op": "new", "to": path},
-                        {"op": "split", "from": "src/a", "to": ["safe", path]}):
+            for row in ({"op": "edit", "lines": 3, "from": path}, {"op": "new", "lines": 1, "to": path},
+                        {"op": "split", "lines": [1, 2], "from": "src/a", "to": ["safe", path]}):
                 with self.subTest(row=row), self.assertRaisesRegex(PlanError, "relative file path"):
                     self.apply([row])
 
     def test_existing_and_planned_file_directory_and_spelling_collisions_refused(self):
         for data in (
             [{"op": "move", "from": "src/a", "to": "src/A"}],
-            [{"op": "new", "to": "SRC/f"}], [{"op": "new", "to": "src/a/child"}],
-            [{"op": "new", "to": "src"}], [{"op": "new", "to": "src/b"}],
-            [{"op": "split", "from": "src/a", "to": ["parts/a", "parts/a"]}],
-            [{"op": "new", "to": "parts/a"}, {"op": "new", "to": "Parts/b"}],
-            [{"op": "new", "to": "parts"}, {"op": "new", "to": "parts/a"}],
-            [{"op": "new", "to": "parts/a"}, {"op": "new", "to": "parts"}],
-            [{"op": "new", "to": "caf\u00e9"}, {"op": "new", "to": "cafe\u0301"}],
+            [{"op": "new", "lines": 1, "to": "SRC/f"}], [{"op": "new", "lines": 1, "to": "src/a/child"}],
+            [{"op": "new", "lines": 1, "to": "src"}], [{"op": "new", "lines": 1, "to": "src/b"}],
+            [{"op": "split", "lines": [1, 2], "from": "src/a", "to": ["parts/a", "parts/a"]}],
+            [{"op": "new", "lines": 1, "to": "parts/a"}, {"op": "new", "lines": 1, "to": "Parts/b"}],
+            [{"op": "new", "lines": 1, "to": "parts"}, {"op": "new", "lines": 1, "to": "parts/a"}],
+            [{"op": "new", "lines": 1, "to": "parts/a"}, {"op": "new", "lines": 1, "to": "parts"}],
+            [{"op": "new", "lines": 1, "to": "caf\u00e9"}, {"op": "new", "lines": 1, "to": "cafe\u0301"}],
         ):
             with self.subTest(data=data), self.assertRaisesRegex(PlanError, "colliding destination"):
                 self.apply(data)
@@ -227,8 +236,8 @@ class PlanTrees(unittest.TestCase):
                 project.assert_not_called()
 
     def test_bad_change_schema_refused_before_projection(self):
-        for data in ({}, [None], [{"op": "copy"}], [{"op": "edit", "from": "src/a", "to": "x"}],
-                     [{"op": "split", "from": "src/a", "to": ["one"]}]):
+        for data in ({}, [None], [{"op": "copy"}], [{"op": "edit", "lines": 3, "from": "src/a", "to": "x"}],
+                     [{"op": "split", "lines": [1, 2], "from": "src/a", "to": ["one"]}]):
             with self.subTest(data=data), self.assertRaises(PlanError):
                 self.apply(data)
 
@@ -270,8 +279,8 @@ class PlanTreesCLI(unittest.TestCase):
                 if git_project:
                     subprocess.run(["git", "init", "-q", str(project)], check=True)
                 previous = identities(project)
-                for data, refusal in (([{"op": "new", "to": "absent/x.tmp"}], "ignore rules"),
-                                      ([{"op": "new", "to": "empty"}], "colliding destination"),
+                for data, refusal in (([{"op": "new", "lines": 1, "to": "absent/x.tmp"}], "ignore rules"),
+                                      ([{"op": "new", "lines": 1, "to": "empty"}], "colliding destination"),
                                       ([{"op": "move", "from": "some/file", "to": "dest/file"}], "")):
                     done = subprocess.run([sys.executable, "-IB", str(SCRIPTS / "plan_trees.py"),
                                            "--project", str(project)], input=json.dumps(data).encode("utf-8"),

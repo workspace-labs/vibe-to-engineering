@@ -27,6 +27,9 @@ if os.name == "posix":
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # support isolated Python (-I)
 import render_pdf
+from plan_access import is_current_form
+from plan_measure import is_secret
+from migration_measure import measure_text
 from mappair import MAP_HTML, MAP_PDF, PENDING_PAIR, check_pending, publish_pair, recover_pair
 from private_names import load_name_map
 from mapledger import SAFE_VERSION, approved_map_name, phase_states
@@ -52,6 +55,7 @@ class PlanEntries(HTMLParser):
 
     def __init__(self, plan):
         super().__init__(convert_charrefs=True)
+        self.current_form = False
         self.phases, self.paths = [], set()
         self.versions, self.new_files = set(), {}
         self.allocations = {}
@@ -67,6 +71,8 @@ class PlanEntries(HTMLParser):
             self.pieces.append("\n")
         attrs = dict(attrs)
         classes = (attrs.get("class") or "").split()
+        if tag == "html" and is_current_form(attrs):
+            self.current_form = True
         if tag == "table" and attrs.get("id") == "new-files":
             if self.has_new_files_table:
                 raise Fail("plan repeats the new-files table")
@@ -126,6 +132,11 @@ class PlanEntries(HTMLParser):
         allocation = re.fullmatch(r"Phase ([1-9][0-9]*) / ([0-9]+)[–-]([0-9]+) lines", first_line)
         if allocation:
             self.allocations[path] = tuple(int(value) for value in allocation.groups())
+        elif self.current_form:
+            exact = re.fullmatch(r"Phase ([1-9][0-9]*) / ([0-9]+) lines?", first_line)
+            if exact:
+                phase, lines = map(int, exact.groups())
+                self.allocations[path] = (phase, lines, lines)
         self.new_files[path] = (row[1], evidence == "exact")
 
 
@@ -477,9 +488,15 @@ def check_completed_phases(project, phases, progress, current_version, *, earlie
             raise Fail("Phase %s cannot carry completion: %s" % (number, error)) from error
 
 
-def actual_lines(project, relative):
+def actual_lines(project, relative, current_form=False):
+    if current_form and is_secret(os.fsencode(relative)):
+        return "secret file"
     try:
         with project_file(project, relative.split("/")) as source:
+            if current_form:
+                measured = measure_text(source.read())
+                return str(measured.lines) if measured.kind == "text" else measured.kind
+            # Legacy approved maps retain their original byte-oriented line rule.
             # Universal newlines count CRLF once, handle CR, and include a final unterminated line.
             with io.TextIOWrapper(source, encoding="latin-1", newline=None) as lines:
                 return str(sum(1 for _ in lines))
@@ -671,7 +688,7 @@ def file_layout(file, shared, actual, origins):
     counts = f"~{low:,}" if low == high else f"{low:,}–{high:,}"
     count_height = 15
     if actual is not None:
-        counts += "<br>Actual: " + ("missing" if actual == "missing" else f"{int(actual):,}")
+        counts += "<br>Actual: " + (f"{int(actual):,}" if actual.isdecimal() else escaped(actual))
         count_height *= 2
     name_height = 16 * len(names)
     height = 1 + 15 * (len(folders) + len(evidence))
@@ -934,10 +951,14 @@ def render_locked(project, state, directory, names):
         inputs[LEDGER].decode("utf-8"), data["plan_version"], fingerprint,
         (phase["number"] for phase in data["phases"]),
     )
+    def count_file(path):
+        relative = names.disk_path(project, path) if names else path
+        return actual_lines(project, relative, plan.current_form)
+
     if not progress.started:
         for source in data["sources"]:
             path = source["path"]
-            measured = actual_lines(project, names.disk_path(project, path) if names else path)
+            measured = count_file(path)
             if measured != str(source["lines"]):
                 raise Fail("source line count differs from the map for %s (measured: %s)" % (path, measured))
     phases, version = data["phases"], data["plan_version"]
@@ -952,7 +973,7 @@ def render_locked(project, state, directory, names):
     record_approved_map(project, data, progress.run)
     check_completed_phases(project, phases, progress, version, earlier=False)
     theme = theme_css()
-    actual = {file["path"]: actual_lines(project, names.disk_path(project, file["path"]) if names else file["path"])
+    actual = {file["path"]: count_file(file["path"])
               for phase in data["phases"] if progress.states[phase["number"]] == "Done" for file in phase["files"]}
     document = map_html(data, progress, actual, theme, verified_allocation=bool(plan.allocations))
     if names:

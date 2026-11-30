@@ -3,7 +3,7 @@ name: vibe-to-engineering
 description: "Decides from evidence whether an existing software project's structure shows vibe-coded or ad-hoc development and, only if restructuring is justified, converts it into a project-specific engineered architecture through a controlled migration the human approves step by step: read-only inspection and diagnosis, current and target trees, a phased plan with Engineering-Migration-Plan.pdf, a verified recovery baseline, one approved phase at a time with tests and a checkpoint after each, failure investigation against the last known-good checkpoint, and a final review that reports ALL GREEN only when every final check passes. Use when the user invokes vibe-to-engineering, asks whether a project is vibe-coded or structurally sound, or asks to restructure a whole existing project into a proper engineering architecture. Not for building features, fixing bugs or small local refactors."
 license: MIT
 metadata:
-  version: "0.7.1-dev"
+  version: "0.8.0-dev"
 ---
 
 # vibe-to-engineering
@@ -153,6 +153,7 @@ Establish, with paths as evidence:
 - the project's own rules and decisions (README, CONTRIBUTING, architecture notes, ADRs, AGENTS.md, CLAUDE.md). Apply the Standard row above.
 
 Use the Inspection row for any part you cannot read.
+Read [Who can open what?](references/access-review.md) during INSPECT. Report missing access checks to the owner immediately and separately. Include the access results with either migration verdict.
 
 ## 2. DIAGNOSE (read-only)
 
@@ -188,9 +189,7 @@ project-type tree as DIAGNOSE. Design the target for this project only:
 
 Produce the CURRENT TREE, the TARGET TREE and the reason for each major decision, including the simpler alternative you rejected. Then account for every file: one before → after row per file of the project — what happens to it, what it holds today and afterwards — including every file the migration never touches, and who owns each job (database access, settings, routes, UI, tests…) before and after. Together the rows must cover every file `checkpoint.py tree --current` counts (a folder row counts its files). Mark every proposed file estimated at over 400 lines as a review candidate and list its jobs (`references/migration-plan.md`, section 4); the number is the review alarm in §7 of the bundled standard, and file size alone is not a finding.
 
-Put measured before totals and labelled after estimates for files, lines and the largest file in the
-first-page totals box. Show measured lines today and estimated lines after on every file row.
-A folder row carries its folder totals. For every new file, show its source file and exact line ranges
+Use the generated first-page totals, file rows and folder table. They show measured lines before and estimated lines after. For every new file, show its source file and exact line ranges
 from the current file, finding ID, and why the file exists. Mark the evidence `exact` when the ranges
 were read from the current file. Use `not yet exact` only when the boundary cannot be known before
 the split and say why in the row. Show this evidence before the owner approves. Preserve the
@@ -202,7 +201,7 @@ Cut the migration into phases with the rules in `references/migration-plan.md`: 
 
 Define the checks that prove the application still works — build, type check, tests and a smoke run of the real entry point — and what counts as a pass. If the project lacks the checks to prove its behavior is preserved, the first phase adds a safety net of characterization checks; that phase is part of the plan the human approves. When a result you rely on is old, or no check exercises what the plan changes the way it is really used, write a `VERIFICATION WARNING` (`references/migration-plan.md`, section 3) instead of calling it verified. Approving the plan does not accept an open warning unless the human's approval says so — ask. The human answers each open warning in one of two ways, and they are different: **add the check** — a plan revision that puts the covering check into the plan (new version, new fingerprint, approved again), after which the warning stays open until that check runs and passes; or **accept the gap** — recorded in the ledger in their words, and the behavior stays unverified.
 
-Prepare the explicit changes in public path labels, then supply the JSON array on stdin to `/usr/bin/python3 -IB <skill>/scripts/plan_trees.py --project <project>`. It returns the template with both full trees, totals and matching file/change rows. Fill the remaining fields in memory as described in `references/migration-plan.md` §5. Supply its complete UTF-8 bytes on standard input to `/usr/bin/python3 -IB <skill>/scripts/planstate.py --project <project> plan`. Before writing any private record, the tools check the project’s Git index for the entire state folder. If an entry is already tracked, stop and ask the owner to decide how to handle its tracking or whether to use a clean copy. Never stage, untrack or rewrite history on the owner’s behalf. The state publisher holds the directory lock, checks owner, type, links and identity and creates the self-ignore file before publishing the plan. Use `append-ledger` on that command for every new ledger entry, and `map-data` for the approved map input. Never copy a template onto a project file, edit a record in place, or redirect the shell to a project destination. The state folder is the only place written before approval.
+Prepare the explicit changes in public path labels, then supply the JSON array on stdin to `/usr/bin/python3 -IB <skill>/scripts/plan_trees.py --project <project>`. It returns the template with both full trees, project totals, folder totals and matching file rows with line counts. Fill the descriptions, source evidence, access review and other narrative fields in memory as described in `references/migration-plan.md` §5. Supply its complete UTF-8 bytes on standard input to `/usr/bin/python3 -IB <skill>/scripts/planstate.py --project <project> plan`. Before writing any private record, the tools check the project’s Git index for the entire state folder. If an entry is already tracked, stop and ask the owner to decide how to handle its tracking or whether to use a clean copy. Never stage, untrack or rewrite history on the owner’s behalf. The state publisher holds the directory lock, checks owner, type, links and identity and creates the self-ignore file before publishing the plan. Use `append-ledger` on that command for every new ledger entry, and `map-data` for the approved map input. Never copy a template onto a project file, edit a record in place, or redirect the shell to a project destination. The state folder is the only place written before approval.
 
 ## 5. GENERATE PDF, then stop
 
@@ -446,7 +445,7 @@ plan and apply section 4's state-path checks before writing. Use these fields:
   `part` ID and an `exact` boolean. Every mapped file needs a row in the plan's
   **Why each new file exists** table (`id="new-files"`), including a file that keeps its path
   but receives code. Include every path in that table exactly once on the map. Begin its visible Reason cell with
-  `Phase <number> / <low>–<high> lines`, then a line break and the reason. The renderer checks
+  `Phase <number> / <low>–<high> lines` (one count for an exact estimate on the current form), then a line break and the reason. The renderer checks
   both bounds and the owning phase against this approved row. Write exactly
   `exact` in the evidence cell when all
   links for the file are exact. When any link is provisional, write `not yet exact: <reason>`
