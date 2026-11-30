@@ -1,5 +1,11 @@
 # Latest update — 2026-11-30
 
+## Folder lines and access, Round 1 Fix 2
+
+The **0.8.0-dev** plan gives long line counts more room. Each folder status and each unsigned estimate stays in one piece. The folder table allows a break after the arrow in a comparison and after “to” in a signed change.
+
+Both Python versions passed all 302 portable tests. Both synthetic plans passed their form checks. Chrome print review of the samples and a real-sized table is pending. [Fix 2 validation](TEST-EVIDENCE.md)
+
 ## Folder lines and access, Round 1 Fix 1
 
 The **0.8.0-dev** plan counts separate ordinary files, including empty files and files with extra hard links. It identifies secret aliases before counting and uses the owner’s displayed filename when measurement fails.

@@ -2,6 +2,7 @@
 
 ## [0.8.0-dev] - 2026-11-30
 
+- Keep folder statuses and both ends of each estimated line range together in printed plans. Long comparisons can wrap after the arrow or after “to”. The cover, file rows and phase allocations also keep their numbers together.
 - Fix plan measurement for ordinary equal-size files, empty files, linked ignore rules and unresolved or external secret links. Known secret identities still receive protection, and saved-file errors identify the displayed path.
 - Accept relative file citations with ranges, lists and routing-folder names. New plans explain the access results, show thousands separators and spell out the ends of a change range. The Migration Map reads both number formats.
 - Measure saved working-tree files for the plan and apply estimates from the change list. The plan shows both sides for every file and folder, project totals and largest-file candidates.

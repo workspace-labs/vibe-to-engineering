@@ -36,7 +36,7 @@ def blocks(page):
 
 def file_rows(page):
     table = page.split('id="files"', 1)[1].split("</tbody>", 1)[0]
-    cells = re.findall(r'<tr><td class="path">([^<]*)</td><td>([^<]*)</td>', table)
+    cells = re.findall(r'<tr(?: class="grouped")?><td class="path">([^<]*)</td><td>([^<]*)</td>', table)
     return [(unescape(path), unescape(mark)) for path, mark in cells]
 
 

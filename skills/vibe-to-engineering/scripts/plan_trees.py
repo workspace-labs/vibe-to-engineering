@@ -14,7 +14,7 @@ import re
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checkpoint
 from plan_changes import PlanError, parse_changes, prefixes, project_changes, unique_fields
-from plan_lines import Side, folder_rows, number, project_lines
+from plan_lines import Side, folder_rows, line_part, number, project_lines
 from plan_measure import admit_project, measure_saved
 from private_names import IncompleteMapping, load_name_map
 from treeview import display_path, html_rows, html_text, inventory_summary, layout, plural
@@ -68,6 +68,8 @@ def every_file_rows(template, before_rows, projection, names, before, after):
         row = re.sub(r"\{\{(FILE_HOLDS_(?:NOW|AFTER))\}\}",
                      lambda m: "{{%s_%d}}" % (m.group(1), index), prototype)
         grouped = path in saved_marks and path.endswith(b"/")
+        if grouped:
+            row = row.replace("<tr>", '<tr class="grouped">', 1)
         row = row.replace("{{FILE_LINES_NOW}}", html_text(before.cell(path, grouped)))
         row = row.replace("{{FILE_LINES_AFTER}}", html_text(after.cell(path, grouped)))
         rows.append(row.replace("{{FILE_PATH}}", html_text(display_path(path, names)))
@@ -93,7 +95,7 @@ def allocation_rows(template, changes, after, names):
                                   % (label, html_text(size), index))
                 continue
             row = prototype.replace("{{NEW_FILE_PATH}}", label)
-            bounds = number(*size) + (" line" if size == (1, 1) else " lines")
+            bounds = line_part(number(*size)) + (" line" if size == (1, 1) else " lines")
             row = row.replace("{{NEW_FILE_LINES_LOW}}–{{NEW_FILE_LINES_HIGH}} lines", bounds)
             row = re.sub(r"\{\{(NEW_FILE_[A-Z_]+)\}\}", lambda m: "{{%s_%d}}" % (m[1], index), row)
             if change.op in ("move", "edit"):
@@ -129,7 +131,7 @@ def render_plan(found, changes, state, names=None, *, measured):
         total = side.inclusive[b""]
         fields["TOTAL_FILES_" + suffix] = format(total.files, ",d")
         fields["TOTAL_LINES_" + suffix] = total.count()
-        fields["LARGEST_FILE_" + suffix] = html_text(side.largest(names))
+        fields["LARGEST_FILE_" + suffix] = side.largest_html(names)
     for name, value in fields.items():
         populated = populated.replace("{{" + name + "}}", value)
     if names:

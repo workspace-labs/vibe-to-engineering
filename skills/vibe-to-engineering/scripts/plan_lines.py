@@ -41,6 +41,10 @@ def number(low, high, signed=False):
     return format_end(low) + separator + format_end(high)
 
 
+def line_part(text):
+    return '<span class="line-part">%s</span>' % html_text(text)
+
+
 @dataclass
 class Total:
     files: int = 0
@@ -88,7 +92,7 @@ class Side:
             return "—"
         return size if isinstance(size, str) else number(*size)
 
-    def largest(self, names):
+    def largest_html(self, names):
         sized = {p: size for p, size in self.files.items() if isinstance(size, tuple)}
         if not sized:
             return "No counted text files"
@@ -101,7 +105,7 @@ class Side:
             detail = ("Tie" if tied else "Uncertain") + " — " + ", ".join(candidates[:2])
             if len(candidates) > 2:
                 detail += f" (+{len(candidates) - 2:,} more)"
-        return "%s (%s lines)" % (detail, number(max_low, max_high))
+        return "%s (%s lines)" % (html_text(detail), line_part(number(max_low, max_high)))
 
 
 def folder_row(label, left, right, old, new):
@@ -120,8 +124,14 @@ def folder_row(label, left, right, old, new):
     else:
         status = "uncertain"
     left, right = left or Total(), right or Total()
-    values = (f"{left.files:,} → {right.files:,}", left.count() + " → " + right.count(),
-              old.count() + " → " + new.count(), number(delta_low, delta_high, signed=True))
+    def comparison(before, after):
+        return line_part(before + " →") + " " + line_part(after)
+
+    change = number(delta_low, delta_high, signed=True)
+    low, separator, high = change.partition(" to ")
+    change_html = line_part(low + " to") + " " + line_part(high) if separator else line_part(low)
+    values = (comparison(f"{left.files:,}", f"{right.files:,}"), comparison(left.count(), right.count()),
+              comparison(old.count(), new.count()), change_html)
     return ('<tr><td class="path">%s</td>%s<td><span class="badge %s">%s</span></td></tr>' %
             (html_text(label), "".join('<td class="num">%s</td>' % v for v in values), status, status))
 

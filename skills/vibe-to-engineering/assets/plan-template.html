@@ -148,7 +148,10 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .badge.minor, .badge.medium { background: var(--minor-bg); color: var(--minor-ink); }
 .badge.low { background: var(--low-bg); color: var(--low-ink); }
 
-#folder-lines .badge { background: var(--wash); color: var(--ink); white-space: normal; }
+.line-part, .totals td.num, #files td.num { white-space: nowrap; }
+/* A grouped file row also lists the kinds of files without line counts. */
+#files .grouped td.num { white-space: normal; overflow-wrap: normal; }
+#folder-lines .badge { background: var(--wash); color: var(--ink); }
 #folder-lines .uncertain, #folder-lines .shrank { background: var(--minor-bg); }
 #folder-lines .new, #folder-lines .grew { background: var(--low-bg); }
 
@@ -189,7 +192,7 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
   <div class="totals">
     <h3>Project totals</h3>
     <table>
-      <colgroup><col style="width:28%"><col style="width:12%"><col style="width:14%"><col style="width:46%"></colgroup>
+      <colgroup><col style="width:24%"><col style="width:12%"><col style="width:23%"><col style="width:41%"></colgroup>
       <thead><tr><th>Plan stage</th><th class="num">Files</th><th class="num">Lines</th><th>Largest file</th></tr></thead>
       <tbody>
         <tr><th>Before (measured)</th><td class="num">{{TOTAL_FILES_BEFORE}}</td><td class="num">{{TOTAL_LINES_BEFORE}}</td><td class="path">{{LARGEST_FILE_BEFORE}}</td></tr>
@@ -322,7 +325,7 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
   <p><b>Including subfolders.</b> This also counts the lines in every folder inside this one. Read each row on its own because a file can appear in several folder totals. Change and Status use this count. “Uncertain” means the folder may grow, shrink or stay the same, depending on where the estimate lands.</p>
   <p><b>What counts.</b> Binary files, secret files and symbolic links count as files only. Ignored files, nested repositories and the skill’s own folder are left out. If several files could be the largest, the cover names up to two and tells you how many more are in the running.</p>
   <table>
-    <colgroup><col style="width:24%"><col style="width:13%"><col style="width:17%"><col style="width:18%"><col style="width:14%"><col style="width:14%"></colgroup>
+    <colgroup><col style="width:16%"><col style="width:13%"><col style="width:21%"><col style="width:21%"><col style="width:14.5%"><col style="width:14.5%"></colgroup>
     <thead><tr><th>Folder</th><th class="num">Files<br>before → after</th><th class="num">Lines directly in folder<br>before → after</th><th class="num">Lines including subfolders<br>before → after</th><th class="num">Change</th><th>Status</th></tr></thead>
     <tbody>
       {{FOLDER_LINE_ROWS}}
@@ -333,7 +336,7 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
   <h2><span class="n">3</span>Every file: before → after</h2>
   <p class="lead">Every file in the project, including the ones the migration never touches. Totals, from <span class="path">checkpoint.py tree --current</span>: {{FILE_TOTALS}}</p>
   <table>
-    <colgroup><col style="width:22%"><col style="width:15%"><col style="width:11%"><col style="width:11%"><col style="width:20.5%"><col style="width:20.5%"></colgroup>
+    <colgroup><col style="width:20%"><col style="width:14%"><col style="width:13%"><col style="width:21%"><col style="width:16%"><col style="width:16%"></colgroup>
     <thead><tr><th>File</th><th>Change</th><th class="num">Lines today <small>(measured)</small></th><th class="num">Lines after <small>(estimated)</small></th><th>Holds today</th><th>Holds after</th></tr></thead>
     <tbody>
       <!-- repeat: one row per file, grouped by folder. Change: same, edited, moved → new path, split → parts, removed,

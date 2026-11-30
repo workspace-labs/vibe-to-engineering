@@ -1,5 +1,12 @@
 # Skill validation evidence
 
+## Folder lines and access, Round 1 Fix 2 — 2026-11-30
+
+- Against `a4225e3`, the two new layout tests failed and the other 28 focused plan tests passed. Both Apple Python 3.9.6 and Homebrew Python 3.12.14 passed all 30 on the repair. The Migration Map read the same exact and ranged allocations from the current, previous marked and unmarked forms. All 20 governed wording fingerprints matched.
+- On macOS arm64, both interpreters passed **302/302 portable tests** across 32 required groups, with zero errors or skips. Native discovery found 668 methods. Of 641 selected, **637 passed and four print assertions failed** after rerunning one initially skipped system temporary-directory check in its required location. The failures were the plan print, two map prints and the confidential print. The public print failures reported Chrome exit `-6`. The full native run needs a pinned-reader directory. Four reader methods and 23 active substitution, redirection or browser-boundary methods were outside the selection.
+- Both rebuilt HTML samples passed the form, static HTML and map checks. Their visible table cells matched the reviewed generator on identical inputs across 143 rows in the large sample and 36 in the small one. The access sections matched the earlier samples byte for byte. A synthetic 2,222,222-line file generated the change **-1,111,111 to +1,111,111**.
+- In-memory WeasyPrint 70.0 pagination found no split status or number and no cell overflow in the four affected tables in either sample. The large sample repeated the folder header across four pages and its longest folder label wrapped to seven lines. A separate stress fixture with a seven-digit file count went from 28 failed layout assertions on the reviewed code to zero on the repair. Chrome printing of both samples and a real-sized table remains for independent re-review. Windows and Ubuntu were not run.
+
 ## Folder lines and access, Round 1 Fix 1 — 2026-11-30
 
 - On macOS arm64, Apple Python 3.9.6 and Homebrew Python 3.12.14 each passed **300/300 portable tests** in all 32 required groups, with zero errors or skips. Native discovery found 666 methods. Of 639 run in the sandbox, **635 passed and four browser-print assertions failed**, with zero errors or skips. Four tests require the unavailable pinned readers. The other 23 omitted methods exercise active substitution, redirection or browser-boundary cases. The builder delivery lists every method. Windows and Ubuntu were not run.
