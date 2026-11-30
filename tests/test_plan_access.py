@@ -11,6 +11,7 @@ import time
 import unittest
 from unittest import mock
 
+from important_fixture import empty_sections, save_empty_record
 from test_render_map import MapFixture
 
 SKILL = Path(__file__).resolve().parents[1] / "skills/vibe-to-engineering"
@@ -43,7 +44,7 @@ def table(*rows):
 
 
 def document(content, fixed=FIXED, coverage=COVERAGE, guide=GUIDE):
-    return ('<!DOCTYPE html><html class="v2e-plan-3"><body><section id="access-review">'
+    return ('<!DOCTYPE html><html class="v2e-plan-4"><body>' + empty_sections() + '<section id="access-review">'
             '<h2>' + TITLE + '</h2>' + coverage + guide + content + '<p>' + fixed + '</p></section></body></html>')
 
 
@@ -63,6 +64,8 @@ class PlanAccess(ScriptPath, unittest.TestCase):
             project.mkdir()
             source, dest = project / "plan.html", project / "plan.pdf"
             source.write_bytes(doc.encode("utf-8"))
+            if "v2e-plan-4" in doc:
+                save_empty_record(source)
             command = ["render_pdf.py", str(source), str(dest)]
             if names:
                 mapped = base / "names.json"
@@ -88,16 +91,9 @@ class PlanAccess(ScriptPath, unittest.TestCase):
         self.refuses(re.sub(r"\{\{[A-Z0-9_]+\}\}", "filled", without), "missing access section")
 
     def test_legacy_section_with_the_same_id_keeps_its_original_print_path(self):
-        old = document("<p>Earlier project-specific notes.</p>").replace(' class="v2e-plan-3"', '')
+        old = document("<p>Earlier project-specific notes.</p>").replace(' class="v2e-plan-4"', '')
         code, output, lookups = self.render(old)
         self.assertEqual((code, lookups), (3, 1), output)
-
-    def test_previous_marked_plan_keeps_its_form_and_its_citation_rules(self):
-        legacy_row = ROW[:]
-        legacy_row[1] = "yes:1"  # Accepted in the old form, which may already be approved.
-        old = document(table(legacy_row), guide="").replace("v2e-plan-3", "v2e-plan-2")
-        self.assertEqual(self.render(old)[::2], (3, 1))
-        self.refuses(old.replace('id="access-review"', 'id="other"'), "missing access section")
 
     def test_current_explanation_is_required_before_either_result_block(self):
         template = (SKILL / "assets/plan-template.html").read_text(encoding="utf-8")
@@ -187,10 +183,8 @@ class PlanAccess(ScriptPath, unittest.TestCase):
                     check_access_form(source)
         path_only = "longdirectory/" * 10000 + "file.py"
         current = document(table(ROW)).replace(ROW[1], path_only)
-        old = current.replace("v2e-plan-3", "v2e-plan-2").replace(GUIDE, "")
-        for source in (old, current):
-            with self.assertRaisesRegex(ValueError, "file:line"):
-                check_access_form(source)
+        with self.assertRaisesRegex(ValueError, "file:line"):
+            check_access_form(current)
         self.assertLess(time.monotonic() - start, 4)
 
     def test_name_map_checks_citations_and_owner_prose_without_disclosing_names(self):

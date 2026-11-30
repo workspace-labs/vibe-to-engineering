@@ -1,0 +1,17 @@
+/.vibe-to-engineering/
+node_modules/
+bower_components/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.tox/
+.gradle/
+.next/
+.nuxt/
+.parcel-cache/
+.turbo/
+.DS_Store
+Thumbs.db

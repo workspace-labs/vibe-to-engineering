@@ -1,5 +1,11 @@
 # Latest update — 2026-11-30
 
+## Source reading and important files, Round 2
+
+Before plan approval, the new reader masks recognized values before it shows lines or searches. The plan and the no-migration report now account for important files, including unread ones, and record security or behavior problems separately. Reprints of a new plan use the adjacent generated file list. Unmarked plans retain their existing workflow.
+
+Both requested Python versions passed 322 portable tests. Of 661 native tests run on macOS, 657 passed and four Chrome print checks failed in the sandbox. The synthetic 305-file list exercised all three reading statuses. [Round 2 validation](TEST-EVIDENCE.md)
+
 ## Folder lines and access, Round 1 Fix 2
 
 The **0.8.0-dev** plan gives long line counts more room. Each folder status and each unsigned estimate stays in one piece. The folder table allows a break after the arrow in a comparison and after “to” in a signed change.

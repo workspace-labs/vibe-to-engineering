@@ -979,7 +979,7 @@ class MapPortable(MapUpdateCases, MapFixture, unittest.TestCase):
         # The archived form still uses its original byte-based count.
         self.assert_refuses("source line count differs")
         self.plan.write_text(self.plan.read_text(encoding="utf-8").replace(
-            "<html>", '<html class="v2e-plan-2">'), encoding="utf-8")
+            "<html>", '<html class="v2e-plan-4">'), encoding="utf-8")
         self.fingerprint_plan()
         self.write_mapping()
         self.write_ledger(APPROVAL)

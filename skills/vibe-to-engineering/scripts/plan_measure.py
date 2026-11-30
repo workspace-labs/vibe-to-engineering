@@ -58,11 +58,12 @@ def configured_excludes(project, git_project):
     return [root / path for root in roots]
 
 
-def secret_identities(reader):
+def secret_identities(reader, extra=()):
     """Include secret names in ignored folders and any endpoint their links identify."""
     protected = set()
+    extra_names = {path_key(path) for path in extra}
     for path, original in reader.files.items():
-        if is_secret(path) and not stat.S_ISDIR(original.st_mode):
+        if (is_secret(path) or path_key(path) in extra_names) and not stat.S_ISDIR(original.st_mode):
             with reader.measuring(path):
                 info = reader.remember(path)
                 protected.add(identity(info))
@@ -73,7 +74,7 @@ def secret_identities(reader):
     return protected
 
 
-def check_ignore_rules(project, rules, protected, names):
+def check_ignore_rules(project, rules, protected, names, refuse_linked_rules=False):
     """Before Git consults ignore rules, detect known physical aliases using metadata alone."""
     git_project = is_git_project(project, include_ignored=True)
     rule_paths = [project / os.fsdecode(name) for name in rules] + configured_excludes(project, git_project)
@@ -89,18 +90,27 @@ def check_ignore_rules(project, rules, protected, names):
             info = path.stat()
         except OSError:
             continue  # No verified endpoint. Git handles missing or unreadable rules as usual.
+        reason = None
         if identity(info) in protected or is_secret(os.fsencode(path)):
+            reason = " is the same physical file as a known secret"
+        elif refuse_linked_rules:
+            if not stat.S_ISREG(info.st_mode):
+                reason = " is not a regular file"
+            elif info.st_nlink != 1 or (project in path.parents and path.is_symlink()):
+                reason = " has another physical name or is a project link"
+        if reason:
             label = "an ignore rule file"
             if project in path.parents and ".." not in path.parts:
                 label += " (%s)" % display_path(os.fsencode(path.relative_to(project)), names)
-            raise PlanError(label + " is the same physical file as a known secret")
+            raise PlanError(label + reason)
 
 
-def admit_project(project, names=None):
+def admit_project(project, names=None, extra=(), *, refuse_linked_rules=False):
     """Capture metadata before Git consults ignore rules or lists the saved names.
     Git itself reads ignore rules; nested repositories have their own inventory."""
     reader = ProjectReader(project, names)
     rules = []
+    reader.nested_roots = set()
     try:
         pending = [b""]
         while pending:
@@ -109,6 +119,7 @@ def admit_project(project, names=None):
             with reader.parent(prefix + b"entry") as (directory, _):
                 leaves = [os.fsencode(name) for name in os.listdir(directory)]
                 if folder and b".git" in leaves:
+                    reader.nested_roots.add(folder + b"/")
                     continue
                 for leaf in leaves:
                     if leaf == b".git" or (not folder and leaf == b".vibe-to-engineering"):
@@ -121,13 +132,17 @@ def admit_project(project, names=None):
                         pending.append(rel)
                     if leaf.lower() == b".gitignore":
                         rules.append(rel)
-        check_ignore_rules(project, rules, secret_identities(reader), names)
+        for path in extra:
+            entry = reader.files.get(path)
+            if entry is None or stat.S_ISDIR(entry.st_mode):
+                raise PlanError("a declared protected filename is missing or names a directory; check its public label")
+        check_ignore_rules(project, rules, secret_identities(reader, extra), names, refuse_linked_rules)
         return reader
     except OSError as error:
         raise PlanError("cannot admit the inventory before Git reads the project ignore rules") from error
 
 
-def measure_saved(project, found, git_project=False, reader=None, names=None):
+def measure_saved(project, found, git_project=False, reader=None, names=None, extra=()):
     """Measure ordinary saved files after identifying aliases by inode and Git index object."""
     admitted = reader is not None
     reader = reader or ProjectReader(project, names)
@@ -141,12 +156,12 @@ def measure_saved(project, found, git_project=False, reader=None, names=None):
 
     if admitted:
         reader.verify(())  # the Git survey may have outlived the admitted names
-    physical = secret_identities(reader)
+    physical = secret_identities(reader, extra)
     secret_paths = {path for path, info in reader.files.items() if identity(info) in physical}
     indexed = set()
     if git_project:
         listing = git(["ls-files", "--stage", "-z"], cwd=project, quiet=True).stdout
-        indexed = {path_key(p) for p in index_protection(listing, secret_paths)}
+        indexed = {path_key(p) for p in index_protection(listing, secret_paths | set(extra))}
 
     result = {}
     for path in found.files:

@@ -1,6 +1,6 @@
 # Who can open what?
 
-During INSPECT, read project-owned source and access rules. Keep this read-only. Make no requests to a running site or database, logins, or attempts to get in. Give evidence locations and plain-language conclusions without attack steps, working examples, keys, passwords or personal records. Use the owner's public name-map labels in paths and prose, and escape inserted text for HTML.
+During INSPECT, open project-owned source and access rules through the [source reader](source-reading.md). Account for these reads in [Important files we checked](important-files.md). Keep this read-only. Make no requests to a running site or database, logins, or attempts to get in. Give evidence locations and plain-language conclusions without attack steps, working examples, keys, passwords or personal records. Use the owner's public name-map labels in paths and prose, and escape inserted text for HTML.
 
 ## Coverage
 

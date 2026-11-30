@@ -31,6 +31,8 @@ a disposable project with synthetic secrets. See the [validation results](TEST-E
 ## What it does
 
 - **Reads before it judges.** Inspection and diagnosis are read-only: no builds, tests or scripts run, and nothing in the project is written.
+- Before plan approval, the source reader masks a whole saved file before selecting lines or searching. It can miss sensitive values. History contents are excluded. [Reading project text](skills/vibe-to-engineering/references/source-reading.md)
+- Both verdicts give the generated important-file list, the lines the agent says it opened, unread files and any security or behavior problems. Each reported key needs its own owner decision before backup or checks. [Coverage and owner decisions](skills/vibe-to-engineering/references/important-files.md)
 - **Can say no.** Every finding cites evidence someone else can re-check. A project whose structure already fits gets `NO MIGRATION REQUIRED`, and nothing is written. It never imposes one folder tree on every project, and it treats more folders or more abstraction as a cost, not as engineering.
 - **Keeps confidential names out of the inventory and PDFs.** Before inspection, the owner can designate names in a private map kept outside the project. The plan and Migration Map reuse the inventory’s neutral labels and keep their links to measured source lines.
 - **Plans before it touches anything.** A justified migration gets current and target trees, a before → after file inventory, phased steps and an `Engineering-Migration-Plan.pdf`. The PDF shows CURRENT → MIGRATION → TARGET on one page, measured and estimated file and line totals, per-file line counts and source evidence for every new file. Then it stops at `AWAITING HUMAN APPROVAL`.

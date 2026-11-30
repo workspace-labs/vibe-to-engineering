@@ -223,15 +223,14 @@ class PlanLines(unittest.TestCase):
                        {"path": "main.py", "lines_low": 2001, "lines_high": 2005, "from": []},
                        {"path": "notes.txt", "lines_low": 1000, "lines_high": 1000, "from": []}]}]}
         expected = {"main.py": (1, 2001, 2005), "notes.txt": (1, 1000, 1000)}
-        # Both earlier forms wrote plain text inside the allocation heading. The
+        # The unmarked form wrote plain text inside the allocation heading. The
         # unmarked form expressed exact values with a repeated pair of endpoints.
         headings = ("<b>Phase 1 / 2001-2005 lines</b>", "<b>Phase 1 / 1000 lines</b>")
         self.assertEqual(len(re.findall(r"<b>Phase 1 / .*?</b>", page)), len(headings))
         old_headings = iter(headings)
         older = re.sub(r"<b>Phase 1 / .*?</b>", lambda _: next(old_headings), page)
-        marked = older.replace("v2e-plan-3", "v2e-plan-2")
-        unmarked = older.replace(' class="v2e-plan-3"', "").replace(" / 1000 lines</b>", " / 1000–1000 lines</b>")
-        for form in (page, marked, unmarked):
+        unmarked = older.replace(' class="v2e-plan-4"', "").replace(" / 1000 lines</b>", " / 1000–1000 lines</b>")
+        for form in (page, unmarked):
             entries = PlanEntries(form)
             self.assertEqual(entries.allocations, expected)
             validate_map(mapping, entries)

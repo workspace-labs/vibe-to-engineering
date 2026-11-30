@@ -128,6 +128,8 @@ The plan is written for the project's owner, who may not be a developer: plain l
    only when the boundary cannot be known before the split, and give the reason in that row.
    The owner sees these rows before approval. For an output with no countable text, fill the separate purpose row and describe its place in its phase. The Migration Map allocates text lines only.
 
+   Include [Important files we checked and Problems outside the structure](important-files.md), with generated coverage, cited lines and unread reasons. Pass the same name map on plan publication. Keep the independently published coverage snapshot beside exported HTML.
+
    Include **Who can open what?** from [the read-only access review](access-review.md). This separate result reaches the owner with either structural verdict. See that reference for the form and the no-migration report.
 
 6. **Migration phases** — a summary table, then for each phase: objective, findings fixed, changes (old path → new path; what is split into what), files in scope, expected tree afterwards, verification, risks. Then the record the documentation phase leaves in the project: where it goes and its exact text.

@@ -1,5 +1,12 @@
 # Skill validation evidence
 
+## Source reading and important files, Round 2 — 2026-11-30
+
+- The accepted starting commit passed 302 portable tests on Apple Python. On macOS arm64 the candidate passed **322/322 portable tests** in each of Apple Python 3.9.6 and Homebrew Python 3.12.14. All 37 required groups were present, with zero skips, errors or failures. All 20 governed wording fingerprints matched.
+- Native discovery found 695 methods. Of the 661 selected, **657 passed and four print tests failed**, with zero errors or skips. The failures covered the confidential documents, the paginated map, the map connector image and the landscape plan. The public print errors reported Chrome exit `-6`. Four omitted tests require a prepared pinned-reader directory. The other 30 omitted methods exercise active substitution, redirection, callback or browser-boundary scenarios. Windows, Ubuntu and physical printing were not tested.
+- The masking corpus covered 59 hiding cases and preserved all 25 ordinary snippets. A separate probe exposed fragments in five expression forms during development. After repair, all 14 positive probe cases hid the identifying fragments and all 36 ordinary literals in a separate fixture stayed readable. A four-character value under a neutral name remained visible. These figures describe the fixtures only.
+- Synthetic web, API, desktop and local-script fixtures exercised reasons, citations and ordering. Changing a supplied reason at publication was refused. The larger sample recorded 305 listed files, 7 opened in full, 1 opened in part and 297 unread. Its coverage header repeated on all 61 coverage pages in an in-memory grayscale A4 layout. Both listed files in the small sample were opened in full. Both plans passed static form, snapshot and map allocation checks. Chrome PDF output remains unverified.
+
 ## Folder lines and access, Round 1 Fix 2 — 2026-11-30
 
 - Against `a4225e3`, the two new layout tests failed and the other 28 focused plan tests passed. Both Apple Python 3.9.6 and Homebrew Python 3.12.14 passed all 30 on the repair. The Migration Map read the same exact and ranged allocations from the current, previous marked and unmarked forms. All 20 governed wording fingerprints matched.

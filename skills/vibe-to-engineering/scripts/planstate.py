@@ -159,7 +159,7 @@ def locked_state(project, *, create=False):
             yield parent, directory
 
 
-def run(project, operation, data=None):
+def run(project, operation, data=None, *, names=None, extra=()):
     if operation != "check-approval":
         require_untracked_state(project)
     with locked_state(project, create=operation != "check-approval") as (parent, directory):
@@ -195,6 +195,22 @@ def run(project, operation, data=None):
             if old and not old.endswith(b"\n"):
                 old += b"\n"
             data = (old or b"") + data
+        if operation == "plan":
+            from plan_important import SNAP_SUFFIX, added_paths, check_important_form
+            document = data.decode("utf-8")
+            if names:
+                names.check_html(document)
+            requested = added_paths(document)
+            manifest = PLAN + SNAP_SUFFIX
+            original, _ = snapshot(directory, manifest)
+            if requested is None and original is not None:
+                raise Fail("a current plan cannot be replaced by an unmarked form")
+            if requested is not None:
+                from important_files import collect_project
+                from plan_manifest import manifest_bytes
+                expected = collect_project(project, names, added=requested, extra=extra)
+                check_important_form(document, expected)
+                proposals[manifest] = (original, manifest_bytes(expected))
         proposals[name] = (existing, data)
         publish(project, parent, directory, proposals, ignore)
 
@@ -203,6 +219,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", required=True)
     parser.add_argument("operation", choices=(*TARGETS, "check-approval"))
+    parser.add_argument("--name-map", help="owner-held map for a current plan")
+    parser.add_argument("--protect", action="append", default=[], metavar="PUBLIC_PATH")
     args = parser.parse_args()
     try:
         require_supported_platform()
@@ -212,8 +230,19 @@ def main():
             if not data:
                 raise Fail("supply the complete new record on standard input")
             data.decode("utf-8")
-        run(resolve_project(args.project), args.operation, data)
+        project = resolve_project(args.project)
+        names, extra = None, ()
+        if args.name_map or args.protect:
+            if args.operation != "plan":
+                raise ValueError("name maps and extra protected paths apply to plan publication")
+            from private_names import load_name_map
+            from read_source_files import protected_paths
+            names = load_name_map(args.name_map, project)
+            extra = protected_paths(project, names, args.protect)
+        run(project, args.operation, data, names=names, extra=extra)
     except (Fail, PlatformRefusal, OSError, ValueError) as error:
+        if args.name_map:
+            error = "confidential plan publication refused; check the source, labels and completed form"
         print("planstate.py: " + str(error), file=sys.stderr)
         return 1
     return 0

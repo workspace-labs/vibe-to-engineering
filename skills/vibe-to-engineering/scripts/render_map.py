@@ -27,7 +27,7 @@ if os.name == "posix":
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # support isolated Python (-I)
 import render_pdf
-from plan_access import is_current_form
+from plan_sections import is_current_form
 from plan_measure import is_secret
 from migration_measure import measure_text
 from mappair import MAP_HTML, MAP_PDF, PENDING_PAIR, check_pending, publish_pair, recover_pair

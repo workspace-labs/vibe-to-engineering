@@ -2,6 +2,9 @@
 
 ## [0.8.0-dev] - 2026-11-30
 
+- Mask saved source before display and search. Generate inspection leads from saved names and masked text. Record opened lines, unread files, and security or behavior findings with either structural verdict.
+- Use one current plan marker. Validate its coverage against a separately generated inventory and include possible keys on the cover. Unmarked historical plans retain their existing paths.
+
 - Keep folder statuses and both ends of each estimated line range together in printed plans. Long comparisons can wrap after the arrow or after “to”. The cover, file rows and phase allocations also keep their numbers together.
 - Fix plan measurement for ordinary equal-size files, empty files, linked ignore rules and unresolved or external secret links. Known secret identities still receive protection, and saved-file errors identify the displayed path.
 - Accept relative file citations with ranges, lists and routing-folder names. New plans explain the access results, show thousands separators and spell out the ends of a change range. The Migration Map reads both number formats.

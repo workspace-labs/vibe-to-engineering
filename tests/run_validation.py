@@ -33,6 +33,7 @@ PORTABLE = (
     "test_workflow_decisions", "test_validation_scope",
     "test_plan_trees.PlanTrees", "test_migration_measure.MigrationMeasure", "test_migration_evidence.EvidenceLedger",
     "test_plan_access.PlanAccess", "test_plan_lines.PlanLines", "test_plan_measure.PlanProtection",
+    "test_important_files", "test_plan_important.PlanImportant", "test_read_source.ReaderOutput", "test_source_mask",
     "test_final_fingerprint.FinalFingerprint", "test_secret_folder_links.FolderCoverage",
 )
 

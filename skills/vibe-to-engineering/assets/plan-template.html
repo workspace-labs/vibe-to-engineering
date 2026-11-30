@@ -18,7 +18,7 @@
     [ignored], [nested repository] and [the skill's own folder]: they show what the migration never touches.
   - Severity and risk badges: class "material" or "minor"; "high", "medium" or "low".
 -->
-<html lang="en" class="v2e-plan-3">
+<html lang="en" class="v2e-plan-4">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -155,6 +155,10 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
 #folder-lines .uncertain, #folder-lines .shrank { background: var(--minor-bg); }
 #folder-lines .new, #folder-lines .grew { background: var(--low-bg); }
 
+#key-notice:not(:empty) { margin: 2mm 0; border-left: 2pt solid var(--ink); padding: 1mm 3mm; overflow-wrap: anywhere; }
+#key-notice h3, #key-notice ul, #key-notice p { margin: 1mm 0; }
+#important-files td:first-child, #outside-structure td:nth-child(3) { font-family: var(--mono); }
+
 /* phases */
 .phase { border: .8pt solid var(--soft); border-radius: 2mm; padding: 3.4mm 4mm 1mm; margin: 0 0 5mm; break-inside: avoid; }
 .phase > h3 { margin: 0 0 2.6mm; display: flex; justify-content: space-between; align-items: center; gap: 3mm; }
@@ -181,6 +185,7 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
   <h1>{{PROJECT_NAME}}</h1>
   <div class="meta"><span>Plan version {{PLAN_VERSION}}</span><span>{{PLAN_DATE}}</span><span class="path">{{PROJECT_PATH}}</span><span>{{STACK}}</span></div>
 
+  <div id="key-notice"></div>
   <p class="verdict"><b>MIGRATION RECOMMENDED.</b> {{VERDICT_REASON}}</p>
 
   <div class="tiles">
@@ -376,6 +381,20 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
       <!-- /repeat -->
     </tbody>
   </table>
+</section>
+
+<section class="sheet" id="important-files">
+  <h2>Important files we checked</h2>
+  <p id="important-totals">{{IMPORTANT_TOTALS}}</p>
+  <p>These files may control who can use the project, what it saves or what it does. Being listed does not mean there is a problem. Opened means the agent says it read the lines. In full covers every measured line. The program cannot prove the agent read or understood them, and the list cannot include every important file.</p>
+  <table><thead><tr><th>File</th><th>Area</th><th>Why check it</th><th>Lines opened</th><th>What we found or why we stopped</th></tr></thead><tbody>
+{{IMPORTANT_ROWS}}
+  </tbody></table>
+</section>
+<section class="sheet" id="outside-structure">
+  <h2>Problems outside the structure</h2>
+  <p>These observations are outside the structure. They do not count towards the verdict or authorize repairs during a structural phase. For permissions, see “Who can open what?” and its numbered rows.</p>
+  <p id="outside-none">None found in the files we opened. Not read: {{IMPORTANT_UNREAD}}.</p>
 </section>
 
 <section class="sheet" id="access-review">
