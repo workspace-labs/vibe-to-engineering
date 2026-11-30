@@ -73,11 +73,13 @@ def mask_source_with_lines(text, path=""):
     def suspicious(value):
         return recognized(value) or opaque(value)
 
-    def assembled(pieces):
+    def assembled(pieces, word_parts=None):
         value = "".join(pieces)
         if recognized(value) or decoded_key(value):
             return True
-        return not spelled_words(pieces) and (opaque_text(value) or opaque_join(pieces))
+        if spelled_words(pieces if word_parts is None else word_parts):
+            return False
+        return opaque_text(value) or opaque_join(pieces)
 
     # All rules inspect the same original complete file. No intermediate string leaves this function.
     at = 0

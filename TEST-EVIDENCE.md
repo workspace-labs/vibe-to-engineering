@@ -1,5 +1,14 @@
 # Skill validation evidence
 
+## Source reading, Round 2 Fix 4 — 2026-12-01
+
+- Apple Python 3.9.6 and Homebrew Python 3.12.14 each passed **367/367 portable methods** on macOS arm64, with all 47 required groups and zero skips. The parent passed 363/363 on each interpreter. All 20 governed wording fingerprints matched.
+- Of 750 native methods discovered, the sandbox ran 746. **739 passed, six methods failed and one errored**, with zero skips among those run. The six Chrome-dependent methods produced 11 failure records. The socket test could not bind its listener. A separate run of the same seven methods on the parent produced the same failure and error records. Four methods require the pinned-reader bundle.
+- Six new methods produced 24 failing assertions or subcases on the parent and passed on the candidate. The reader displayed and searched all 17 interpolation fixtures through every contiguous range, literal and regex guesses, context and both path-label modes. All eight ordinary joined labels retained their text. Five awaited header references produced zero marked lines and no ranked file. The three literal-bearing controls remained hidden.
+- Across 97 forms and 1,500 synthetic trials per form on each of three revisions, every Fix 4 interpolation form hid all tested fragments. Of the 78 Fix 3 forms, 77 had zero exposures and the slash/plus form retained 10. Across the 145,500 trials and 6,165 further labelled hiding cases, neither comparison revision hid a private four-character fragment newly shown by the candidate. A separate test varied the two separators in all 1,500 trials; exposures fell from 1,449 on the parent to zero.
+- Both interpreters retained 30 ordinary files and all 3,498 lines. The public sets flagged 43/504 Python files and 3/108 npm files, with zero refusals. The three important-file banks found 116/116, 91/91 and 161/161 expected areas, with 1/50, 0/48 and 0/52 harmless rows. The repeated 161-row inventory and published manifest had the same order as the parent.
+- Each interpreter read all five large inputs up to 256 KiB. Each read 36 slow inputs and refused 28 at the existing work limit. The longest took 1.847 seconds on Apple Python and 1.000 second on Homebrew Python. The saved-file reader returned exact expected text for a 3,600-join ordinary file and a 3,600-join mixed file. The mixed fixture’s three synthetic pieces were visible on the parent and hidden on the candidate.
+
 ## Source reading and important files, Round 2 Fix 3 — 2026-12-01
 
 - On macOS arm64, Apple Python 3.9.6 and Homebrew Python 3.12.14 each passed **363/363 portable methods** across all 47 required groups. The reviewed parent passed 352/352 on each interpreter. All 20 governed wording fingerprints matched.

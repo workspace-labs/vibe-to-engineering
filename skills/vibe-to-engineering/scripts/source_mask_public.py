@@ -9,7 +9,9 @@ DEPENDENCIES = {'dependencies','devDependencies','peerDependencies','optionalDep
 NAME = r"[A-Za-z_$][\w$]*"
 MEMBER = NAME + r"(?:(?:\.|\?\.)" + NAME + r")*(?:\(\))?"
 SCHEME = r"(?:Bearer|Basic|Token)[ \t]+"
-JS_HEADER = re.compile(SCHEME + r"\$\{\s*" + MEMBER + r"(?:\s*(?:\?\?|\|\|)\s*" + MEMBER + r")*\s*\}", re.I)
+JS_OPERAND = r"(?:(?-i:await)\s+)?" + MEMBER
+JS_HEADER = re.compile(SCHEME + r"\$\{\s*" + JS_OPERAND +
+                       r"(?:\s*(?:\?\?|\|\|)\s*" + JS_OPERAND + r")*\s*\}", re.I)
 PY_HEADER = re.compile(SCHEME + r"\{[ \t]*" + MEMBER + r"(?:[ \t]+or[ \t]+" + MEMBER + r")*[ \t]*\}", re.I)
 
 

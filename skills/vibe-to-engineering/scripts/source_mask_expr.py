@@ -15,7 +15,8 @@ class Token(NamedTuple):
 
 TOKEN = re.compile(r"""//|--|/\*|===|!==|:=|=>|==|!=|<=|>=|\.=|<<|\+=|\?\?|\|\||\?:|->|[a-zA-Z_$][\w$]*|[0-9][\w]*|'''|""" +
                    '"""' + r"""|['"`]|\r\n|\r|\n|[^\s]""")
-INTERPOLATED = re.compile(r"(?:[$#]?\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*))")
+INTERPOLATED = re.compile(r"[$#]?\{\s*\$?([A-Za-z_]\w*)\s*\}|\$([A-Za-z_]\w*)")
+ALNUM = re.compile(r"[^\W_]")
 NAME = re.compile(r"[a-zA-Z_$][\w$]*\Z")
 BRACKETS = {"(": ")", "[": "]", "{": "}"}
 BREAK = {"\n", "\r", "\r\n"}
@@ -351,6 +352,7 @@ def bindings(text, path, suspicious, assembled, hide):
     work = 0
     for expr in candidates:
         pieces = []
+        separator_positions = set()
         has_string = False
         for part in expr.parts:
             if isinstance(part,str):
@@ -363,7 +365,10 @@ def bindings(text, path, suspicious, assembled, hide):
                 has_string |= bool(part.quote)
                 pos = 0
                 for ref in INTERPOLATED.finditer(part.value):
-                    pieces.append(part.value[pos:ref.start()])
+                    fixed = part.value[pos:ref.start()]
+                    if pos and fixed and not ALNUM.search(fixed):
+                        separator_positions.add(len(pieces))
+                    pieces.append(fixed)
                     defs = definitions.get(ref[1] or ref[2], ())
                     if len(defs) == 1:
                         pieces.extend(p.value for p in defs[0].parts if isinstance(p,Token))
@@ -373,8 +378,16 @@ def bindings(text, path, suspicious, assembled, hide):
         work += size
         if work > max(32768, 20*len(text)):
             raise ValueError(TOO_COMPLEX)
-        if pieces and has_string and assembled(pieces):
-            jobs.append(expr)
+        if pieces and has_string:
+            # The complete spelling can match a provider key. For word recognition,
+            # punctuation supplied by the template is not a word of its own.
+            if separator_positions:
+                values = [p for i, p in enumerate(pieces) if i not in separator_positions]
+                private = assembled(values) or assembled(pieces, word_parts=values)
+            else:
+                private = assembled(pieces)
+            if private:
+                jobs.append(expr)
     seen, expanded = set(), set()
     pending = deque(jobs)
     while pending:

@@ -1,5 +1,11 @@
 # Latest update — 2026-12-01
 
+## Source reading and important files, Round 2 Fix 4
+
+The **0.8.0-dev** reader recognizes joined credentials across punctuation and spaces. Ordinary translation keys, addresses, dates, versions, CSS class names, names and routes in the comparison fixtures stay readable. An awaited JavaScript header reference stays visible without adding a possible-key lead.
+
+All 17 new interpolation forms hid every tested fragment in 1,500 trials per form. The two public-code sets retained their prior possible-key counts of 43/504 and 3/108. [Fix 4 validation](TEST-EVIDENCE.md)
+
 ## Source reading and important files, Round 2 Fix 3
 
 The **0.8.0-dev** reader now hides the reported joined strings, split environment defaults, connection-string passwords, Docker values and curl credentials. Ordinary storage keys, header templates, JSX variable references and prose about Bearer authentication remain readable. Inspection also lists Python’s unverified TLS factory when code assigns it to a setting.

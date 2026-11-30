@@ -115,6 +115,23 @@ def ordinary():
 
 
 class ContextCorrections(unittest.TestCase):
+    def test_awaited_javascript_header_references_and_literal_arguments(self):
+        from test_important_signal_priority import from_source
+        for expression in ("await getToken()", "await current", "  await\tclient.token()  ",
+                           "await\n session.key", "cached ?? await loader.read()", "getToken()"):
+            source = "{ Authorization: `Bearer ${" + expression + "}` }"
+            with self.subTest(expression=expression):
+                self.assertEqual(mask_source_with_lines(source, "request.ts"), (source, ()))
+                self.assertIsNone(from_source("request.ts", source))
+
+        value = "".join(random.Random(4206).choices(string.ascii_lowercase, k=10))
+        for expression in ("get('" + value + "')", 'await get("' + value + '")',
+                           "cached ?? await client.read('" + value + "')"):
+            source = "{ Authorization: `Bearer ${" + expression + "}` }"
+            with self.subTest(expression=expression):
+                expected = "{ Authorization: `" + HIDDEN + "` }"
+                self.assertEqual(mask_source_with_lines(source, "request.ts"), (expected, (1,)))
+
     def test_literal_values(self):
         for item, (path, source, expected, private) in positives():
             with self.subTest(item=item, source=source):
