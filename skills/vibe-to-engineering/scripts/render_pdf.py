@@ -27,6 +27,7 @@ import os
 import re
 import subprocess
 import tempfile
+from enum import IntEnum
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -69,6 +70,20 @@ DOCTYPE = re.compile(r"﻿?[ \t\n\f\r]*<!doctype[^>]*>", re.I)
 # What the browser logs when the policy is ignored or when something in the plan runs into it: either way the plan
 # is not the static, self-contained document the policy stands for, and nothing is printed.
 POLICY_REPORT = re.compile(r'Content Security Policy', re.I)
+
+
+class PrintFailure(IntEnum):
+    # Retain CLI status 1 while letting confidential callers discard browser diagnostics.
+    BROWSER_SIGNAL = 1
+
+
+SANDBOX_HINT = ("Chrome may be blocked by a sandbox. If your agent runs commands in a sandbox, "
+                "ask to run this PDF step outside it.")
+
+
+def report_sandbox_hint(status):
+    if status is PrintFailure.BROWSER_SIGNAL:
+        print(SANDBOX_HINT, file=sys.stderr)
 
 
 def address_kind(address):
@@ -234,7 +249,7 @@ def plan_project(requested_html):
     return requested.parent.resolve()  # standalone HTML uses its containing directory
 
 
-def render_plan(argv, names=None):
+def render_plan(argv, names=None, *, project=None):
     if len(argv) != 3:
         print("usage: render_pdf.py <plan.html> <plan.pdf>", file=sys.stderr)
         return 2
@@ -276,7 +291,9 @@ def render_plan(argv, names=None):
     state_owner = next((part.parent for part in pdf.parents if part.name.casefold() == STATE_DIR), None)
     if state_owner is not None:
         require_untracked_state(state_owner)
-    project = plan_project(requested_html)
+    # A guarded publisher can print pinned bytes from external scratch while
+    # retaining the inspected project's executable and environment restrictions.
+    project = plan_project(requested_html) if project is None else project
     browser = find_browser(project)
     if browser is None:
         where = "V2E_BROWSER=%s must select an absolute executable outside the inspected project" % os.environ["V2E_BROWSER"] if os.environ.get("V2E_BROWSER") \
@@ -319,6 +336,9 @@ def render_plan(argv, names=None):
             detail = done.stderr.decode("utf-8", "replace").strip().splitlines()[-3:]
             print("render_pdf.py: error: %s did not produce a successful PDF (exit %s). %s"
                   % (browser, done.returncode, " ".join(detail)), file=sys.stderr)
+            if done.returncode < 0:
+                report_sandbox_hint(PrintFailure.BROWSER_SIGNAL)
+                return PrintFailure.BROWSER_SIGNAL
             return 1
         pages = page_count(rendered)
         size = rendered.stat().st_size // 1024
@@ -350,6 +370,7 @@ def main(argv):
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 code = render_plan(argv[:3], names)
             print("Confidential plan written." if code == 0 else "Confidential plan printing failed.")
+            report_sandbox_hint(code)
             return code
         return render_plan(argv)
     except (Fail, OSError, UnicodeError, RuntimeError, ValueError) as error:

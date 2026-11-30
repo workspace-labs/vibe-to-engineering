@@ -1036,6 +1036,32 @@ class MapPortable(MapUpdateCases, MapFixture, unittest.TestCase):
         self.assertEqual(self.snapshot_state(), before)
         browser.assert_not_called()
 
+    def test_map_reports_browser_signals_in_public_and_confidential_mode(self):
+        self.seed_approved_copy()
+        self.html.write_bytes(b"previous HTML")
+        self.pdf.write_bytes(PDF_FIXTURE)
+        before = self.snapshot_state()
+        name_map = self.base / "names.json"
+        name_map.write_text('{"private browser log":"private-log"}', encoding="utf-8")
+        for status in (-9, 9):
+            for confidential in (False, True):
+                args = [str(SCRIPT), "--project", str(self.project)]
+                if confidential:
+                    args += ["--name-map", str(name_map)]
+                output = io.StringIO()
+                with self.subTest(status=status, confidential=confidential), \
+                        mock.patch.object(self.renderer, "require_supported_platform"), \
+                        mock.patch.object(self.renderer.render_pdf, "require_supported_platform"), \
+                        mock.patch.object(self.renderer.render_pdf, "find_browser", return_value="/fixture/browser"), \
+                        mock.patch.object(self.renderer.render_pdf, "subprocess", wraps=subprocess) as browser, \
+                        contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                    browser.run.return_value = subprocess.CompletedProcess([], status, b"", b"private browser log")
+                    self.assertEqual(self.renderer.main(args), 1, output.getvalue())
+                    browser.run.assert_called_once()
+                    self.assertEqual(self.snapshot_state(), before)
+                    self.assertEqual("private browser log" in output.getvalue(), not confidential)
+                    self.assertEqual(output.getvalue().count("Chrome may be blocked by a sandbox."), int(status < 0))
+
     def test_pdf_failure_preserves_both_previous_outputs(self):
         self.seed_approved_copy()
         self.html.write_bytes(b"previous HTML")

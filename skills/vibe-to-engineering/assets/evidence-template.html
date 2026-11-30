@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Migration evidence</title>
+<style>
+@page {
+  size: A4; margin: 16mm 15mm 18mm;
+  @bottom-left { content: "Migration evidence"; font: 8pt sans-serif; color: #465362; }
+  @bottom-right { content: "Page " counter(page); font: 8pt sans-serif; color: #465362; }
+}
+html { color-scheme: light; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+body { max-width: 180mm; margin: 0 auto; font: 10pt/1.45 -apple-system, "Segoe UI", Arial, sans-serif;
+       background: white; color: #16202c; overflow-wrap: anywhere; }
+@media screen { body { padding: 6mm 4mm; } }
+h1 { margin: 0 0 1mm; font-size: 24pt; }
+h2 { margin: 6mm 0 2mm; padding-bottom: 1mm; border-bottom: 1.2pt solid #1b2a44; font-size: 14pt; }
+h3 { margin: 4mm 0 1mm; font-size: 11pt; }
+h1, h2, h3 { break-after: avoid; }
+p { margin: 0 0 2mm; }
+.limit { margin-top: 2mm; }
+.labels { color: #465362; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; font: 8.7pt/1.45 ui-monospace, Menlo, Consolas, monospace; }
+.outcome { border-left: 3pt solid #274c8c; background: #eef2f7; padding: 3mm; }
+.tree { font-size: 8pt; break-inside: auto; }
+.unchanged { color: #505a66; }
+.moved { color: #24477f; } .new { color: #125c42; } .edited { color: #6d4909; } .removed { color: #833523; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 8.3pt; }
+col.folder { width: 31%; } col.status { width: 14%; }
+thead { display: table-header-group; color: white; background: #1b2a44; }
+thead th { padding: 2mm 1mm; }
+tbody th, td { border: 1pt solid #7c8795; padding: 1.7mm 1mm; }
+th:first-child { text-align: left; } tbody th { font-weight: 500; }
+td, thead th { text-align: right; font-variant-numeric: tabular-nums; }
+td:last-child, th:last-child { text-align: center; }
+tbody tr:nth-child(even) { background: #f1f4f7; }
+tr { break-inside: avoid; }
+tr.total th, tr.total td { font-weight: bold; border-top: 1.5pt solid #1b2a44; border-bottom: 2pt solid #1b2a44; }
+.badge { border-radius: 2mm; display: inline-block; padding: 0 1.8mm; background: #e8ecf0; color: #364252; }
+.grew, .badge.new { background: #dbefe7; color: #13523e; }
+.shrank, .badge.removed { background: #f8e5df; color: #723124; }
+</style>
+</head>
+<body>
+<h1>Migration evidence</h1>
+<p class="labels">Baseline <b>$baseline</b> · Final checkpoint <b>$final</b></p>
+<h2>Recorded outcome</h2>
+<pre class="outcome">$outcome</pre>
+<h2>Folder measurements</h2>
+<p>Each row counts files directly in that folder. Subfolders have their own rows. The total counts each saved file once.
+Growth and shrinkage compare the measured lines. New and removed refer to folders appearing or disappearing.</p>
+<table>
+<colgroup><col class="folder"><col><col><col><col><col><col class="status"></colgroup>
+<thead><tr><th>Folder</th><th>Files<br>before</th><th>Files<br>after</th><th>Lines<br>before</th><th>Lines<br>after</th><th>Line<br>change</th><th>Status</th></tr></thead>
+<tbody>$rows</tbody>
+</table>
+<h3>What was counted</h3>
+<p>A line ends at LF, CRLF or CR. A final line without a terminator counts once. Empty text counts as zero lines.
+Text is UTF-8 or BOM-marked UTF-16/32. Invalid text or control codes other than tabs, form feeds and line endings are shown as <b>binary</b>.
+Secret filenames and files with identical stored content are marked <b>not read</b>.
+Binary files, unread files and symbolic links count as files and contribute no measured lines.
+Ignored files and nested repositories are outside the saved trees and are not measured.</p>
+<h2>Measured after-tree</h2>
+<p>Marks compare the final checkpoint with the baseline. A move requires identical content unique to each checkpoint.</p>
+<pre class="tree">$tree</pre>
+$removed
+<p class="limit">The comparison covers local file states and does not prove the absence of reads, remote writes or temporary changes.</p>
+</body>
+</html>

@@ -65,6 +65,12 @@ List the exact commands that run at the baseline and after every phase:
 
   Stop anything the smoke run starts.
 
+**Browser and Electron safety-net checks.** When writing a project-specific UI check:
+
+- Before writing it, list the app’s external requests. Keep outbound network blocked. Serve exact local fixtures for the requests the check needs, including fonts, from files already in the project. If a font is unavailable, select a system fallback and record which face it replaced. Download nothing and keep the console assertions.
+- Give each wait a deadline and wait for the state the next action needs. Check that its element is present, visible and enabled, the menu is open, or the named font faces have loaded. After a reload, wait for the new page and its required control. A fixed delay or a “document complete” event alone proves none of these.
+- On timeout, report the missing state. Never conceal it with a retry, a longer delay or a weaker assertion. Run the harness at least twice against the unchanged baseline. If results differ, report both at the gate and withhold the harness as a safety net. Record a cause only when evidence establishes it.
+
 **A check that starts a server** or another long-running process proves it is talking to the process it started:
 
 - it takes a free port the system hands out (bind to port 0) and passes it in, never a default or fixed port — or, when the application cannot be given one, it confirms the port is free before starting;
@@ -112,7 +118,7 @@ The plan is written for the project's owner, who may not be a developer: plain l
 4. **Target architecture** — the target tree with a one-line responsibility for each folder, and every major decision with its reason and the simpler alternative rejected.
    Include an **Engineering basis**: standard version, source commit, project type, selected
    tree guides, due-at placement decisions and accepted project-specific overrides. This fixes
-   which rules the owner approves and the final reviewer checks.
+   which rules the owner approves and the final reviewer checks. Follow this section with the generated **Full tree: before** and **Full tree: after** pages.
 5. **Every file: before → after** — one row per file of the project, the ones the migration never touches included: its path; what happens to it (same · edited · moved → new path · split → parts · removed · new · ignored — never touched · nested repository — never touched); what it holds today and what it will hold afterwards, one line each. Rows are grouped by folder; a dependency or build-output folder is one row, and in a large project a folder whose files all stay the same may be one row (`src/ui/ — 42 files, unchanged`). The totals from the closing line of `checkpoint.py tree --current` stand above it, so the owner can see that no file was left out. Then **who owns each job**: every responsibility — database access, settings, routes, UI, domain rules, tests… — with the file or files that own it today and afterwards. Two owners before and one after is the point of a migration, in one glance. **Review candidates:** estimate the line count of every file the plan creates, moves, renames, edits, merges or splits, as it will be afterwards — a file moved intact and an edit that leaves the length unchanged included. Mark each one estimated at over 400 lines, the review alarm in §7 of the bundled standard, as `review candidate (~N lines)` in its row and list its jobs there; "over" means 401 or more. One estimated at over 1,000 lines (1,001 or more) also carries the written reason §7 asks for — for a cohesive file, that it has one job — or is split by responsibility. The mark asks the owner to look. File size alone is not a finding: a review candidate with one job stays whole.
 
    Fill the summary's totals box with measured before values and labelled after estimates for files,
@@ -130,11 +136,31 @@ The plan is written for the project's owner, who may not be a developer: plain l
 9. **Risks** — each with likelihood, impact and mitigation.
 10. **Approval** — plan version and date, what approval authorizes, how to approve. Approval alone records the plan and generates its map. On entry and resume, section 6’s `check-approval` must match the active approval and confirm the owner has identified a disposable project with synthetic secrets. Runner enrollment requires a separate human decision.
 
-Trees are plain text in the checkpoint tool's tree format, without its title line and closing count lines, trimmed to the depth that shows the change — at most about 30 lines per tree on the overview page (`checkpoint.py tree --depth 2` shortens one). They keep the lines `tree` marks — files git ignores, nested repositories and the skill's own folder — so the plan itself shows what the migration never touches; when there are many, one marked line per folder is enough, because section 5 lists every file. The page never hides a line that does not fit; it spills visibly, which is one more reason to look at the PDF. In the current tree, mark what moves or disappears (`→ moves`, `✗ removed`); in the target tree, mark what is new (`+ new`).
+The two trees on the overview page are plain text in the checkpoint tool's tree format, without its title line and closing count lines, trimmed to the depth that shows the change — at most about 30 lines per tree on the overview page (`checkpoint.py tree --depth 2` shortens one). They keep the lines `tree` marks — files git ignores, nested repositories and the skill's own folder — so the plan itself shows what the migration never touches; when there are many, one marked line per folder is enough, because section 5 lists every file. The page never hides a line that does not fit; it spills visibly, which is one more reason to look at the PDF. In the current tree, mark what moves or disappears (`→ moves`, `✗ removed`); in the target tree, mark what is new (`+ new`).
 
 ## 5. Filling the template and rendering the PDF
 
-1. Start from `<skill>/assets/plan-template.html` outside the project. Prepare the filled content before publication. Use section 4’s `planstate.py` with `plan` for the complete HTML, `append-ledger` for each ledger addition and `map-data` for the approved map input. It publishes into the locked state directory and maintains its self-ignore file. Stop on any refusal.
+1. From outside the project, pass a JSON array of planned changes on standard input to `/usr/bin/python3 -IB <skill>/scripts/plan_trees.py --project <project>`. Include `--name-map <absolute-file>` when the owner supplied a map. The helper reads the same current inventory as `checkpoint.py tree --current` and emits the template to standard output. Unlisted saved files stay unchanged. Use public project-relative paths. A split lists all its outputs, including the original path if one part stays there.
+
+   Example input:
+
+   ```json
+   [
+     {"op":"move","from":"old/format.py","to":"src/format.py"},
+     {"op":"split","from":"report.py","to":["src/read.py","src/write.py"]},
+     {"op":"edit","from":"README.md"},
+     {"op":"remove","from":"old/notes.txt"},
+     {"op":"new","to":"tests/test_format.py"}
+   ]
+   ```
+
+   The tree displays control characters, undecodable bytes and literal backslashes with visible escapes. The change list accepts printable UTF-8 paths with `/` separators. Entries outside that notation remain visible and unchanged.
+
+   Keep both full trees and the file/change cells as generated. Starting at 100 saved files in the measured before inventory, the table gives the highest wholly unchanged folder one row with its saved-file count. A change or planned destination anywhere beneath a folder keeps it open down to its unchanged subfolders. Root files and marked excluded entries keep their own rows. Both full trees still list every saved file.
+
+   Fill each row’s measured and estimated counts and descriptions. For a grouped row, total only the saved files it covers, including those in its subfolders. If the migration uses an unchanged grouped file as a source for a mapped file, put its exact public path in a phase’s **From** path cell so the map can verify it. Reconcile the summary, overview and phase allocations with the file rows. To revise a path or action, correct the change list and regenerate. The before tree is measured and the after tree is planned. Only the overview uses the shortened trees.
+
+   Use section 4’s `planstate.py` with `plan` for the complete HTML, `append-ledger` for each ledger addition and `map-data` for the approved map input. It publishes into the locked state directory and maintains its self-ignore file. Stop on any refusal.
 2. Replace every `{{PLACEHOLDER}}`. Repeat the rows and blocks marked "repeat" as often as needed and delete unused ones. Escape `&`, `<` and `>` in inserted text. Text that really contains two braces is written `&#123;&#123;`.
 3. Keep the file static and self-contained: no scripts or event handlers, and no external stylesheets, fonts or images. The file begins with the template's `<!DOCTYPE html>` line, with nothing but ordinary spaces before it. The renderer refuses leftover placeholders, scripts, external resources and anything before the doctype, blocks every network lookup while it prints, and prints nothing when the browser reports the plan against its content security policy.
 4. Render: `/usr/bin/python3 -IB <skill>/scripts/render_pdf.py <html> <pdf>`. It looks for Chrome, Chromium, Edge or Brave, in their installation folders, including Playwright's browser cache. To select a different trusted browser, set `V2E_BROWSER` to its absolute installation path outside the project. Put the plan under the project's `.vibe-to-engineering/` folder; a standalone HTML file uses its own containing directory as the project. It prints under a content security policy — the browser runs no script and loads nothing but images written into the plan — and refuses any `<meta>` line besides the template's two.

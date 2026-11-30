@@ -31,6 +31,8 @@ PORTABLE = (
     "test_scratch_retention", "test_secret_scalars", "test_render_map.MapPortable",
     "test_round3_state.TreeInventory", "test_review_protocol", "test_validation_prerequisites",
     "test_workflow_decisions", "test_validation_scope",
+    "test_plan_trees.PlanTrees", "test_migration_measure.MigrationMeasure", "test_migration_evidence.EvidenceLedger",
+    "test_final_fingerprint.FinalFingerprint", "test_secret_folder_links.FolderCoverage",
 )
 
 

@@ -11,6 +11,8 @@ test_enrolled_isolation.EnrollmentIsolation test_recovery_review.RecoveryReview
 test_scratch_retention.ScratchRetention test_secret_scalars.DecodedBooleans test_render_map.MapPortable
 test_round3_state.TreeInventory test_validation_prerequisites.ValidationContracts
 test_review_protocol.ReviewProtocol test_workflow_decisions.Decisions test_validation_scope.ValidationScope
+test_plan_trees.PlanTrees test_migration_measure.MigrationMeasure test_migration_evidence.EvidenceLedger
+test_final_fingerprint.FinalFingerprint test_secret_folder_links.FolderCoverage
 """.split())
 
 NATIVE_GROUPS = PORTABLE_GROUPS | frozenset("""
@@ -27,6 +29,8 @@ test_final_review_r2.RecordedPaths test_final_review_r2.WrapperStatus test_evide
 test_r2_status.StatusMatrix test_render_pdf.Renderer test_render_pdf.RendererOutputSafety
 test_literal_matrix.DifferentialMatrix test_r2_emission_corrective.CorrectiveCLI
 test_planstate.PlanPublication test_watched.Watched test_render_map.MapRenderer
+test_plan_trees.PlanTreesCLI test_migration_evidence.EvidencePublication
+test_secret_folder_links.BundleEvidence
 test_r2_confidentiality.ConfidentialityBattery test_tree.Tree test_stage1_acceptance.Acceptance
 """.split())
 

@@ -68,9 +68,37 @@ class LedgerProgress(NamedTuple):
     fingerprints: dict
 
 
+def approval_runs(events):
+    """Yield the first event, closing event (or end), and approvals for each run."""
+    first, approvals = 0, []
+    for index, (_, event, _) in enumerate(events):
+        approval = APPROVAL_EVENT.fullmatch(event)
+        if approval:
+            approvals.append((index, approval[1]))
+        elif event in FINAL_OUTCOMES or event == "MIGRATION STOPPED":
+            if approvals:
+                yield first, index, approvals
+            first, approvals = index + 1, []
+    if approvals:
+        yield first, len(events), approvals
+
+
+def warnings_at_run_start(lines, events, first):
+    """Read preamble decisions. A STOP may precede new decisions; a final report owns its body."""
+    start = events[first][0]
+    if first == 0:
+        start = 0
+    elif events[first - 1][1] == "MIGRATION STOPPED":
+        start = events[first - 1][0] + 1
+    warnings = {}
+    update_warnings(lines[start:events[first][0]], warnings)
+    return warnings
+
+
 def update_warnings(lines, warnings, *, finalized=False):
     """Decisions use the same behavior label until its covering check closes it."""
-    accepted_detail = baseline_failure = False
+    gap_details = []
+    baseline_failure = False
     for raw in lines:
         line = raw.strip()
         if line.startswith("- "):
@@ -84,10 +112,10 @@ def update_warnings(lines, warnings, *, finalized=False):
                 raise Fail("unrecognized verification warning decision")
             warnings[match[2]] = match[1]
         elif line.startswith("Not verified (accepted by the owner):"):
-            accepted_detail = True
+            gap_details.append(line[len("Not verified (accepted by the owner):"):].strip())
         elif line.startswith("Still failing (approved at the baseline):"):
             baseline_failure = True
-    return accepted_detail, baseline_failure
+    return gap_details, baseline_failure
 
 
 def final_status(event, warnings, accepted_detail, baseline_failure):
@@ -118,33 +146,24 @@ def current_approval(ledger, version, fingerprint, *, require_open=False):
     """Match the latest approval to these plan bytes, independently of map output."""
     lines = ledger.splitlines()
     events = list(ledger_headings(lines))
-    run, run_start, next_start, last, boundary = 0, 0, 0, None, 0
-    fingerprints = {}
-    new_run = True
-    for index, (line, event, _) in enumerate(events):
-        if event == "MIGRATION STOPPED" or event in FINAL_OUTCOMES:
-            new_run, next_start, boundary = True, index + 1, line + 1
-            continue
-        approval = APPROVAL_EVENT.fullmatch(event)
-        if not approval:
-            continue
-        if new_run:
-            run += 1
-            run_start = next_start
-            fingerprints = {}
-            new_run = False
-        if approval[1] in fingerprints:
-            raise Fail("ledger repeats a plan version in the same run")
-        # Only the last presented plan fingerprint in this approval interval applies.
-        recorded = [m[1] for _, row in unfenced_lines(lines[boundary:line])
-                    if (m := PLAN_FINGERPRINT.fullmatch(row.rstrip()))]
-        fingerprints[approval[1]] = recorded[-1] if recorded else None
-        last, boundary = index, line + 1
+    last = None
+    for run, (run_start, end, approvals) in enumerate(approval_runs(events), 1):
+        boundary = events[run_start - 1][0] + 1 if run_start else 0
+        fingerprints = {}
+        for last, approved_version in approvals:
+            line = events[last][0]
+            if approved_version in fingerprints:
+                raise Fail("ledger repeats a plan version in the same run")
+            # Only the last presented plan fingerprint in this approval interval applies.
+            recorded = [m[1] for _, row in unfenced_lines(lines[boundary:line])
+                        if (m := PLAN_FINGERPRINT.fullmatch(row.rstrip()))]
+            fingerprints[approved_version] = recorded[-1] if recorded else None
+            boundary = line + 1
     if last is None or events[last][1] != "PLAN APPROVED v" + version:
         raise Fail("map version does not match the current approval")
     if fingerprints[version] != fingerprint:
         raise Fail("ledger has no matching approved plan fingerprint before the current approval")
-    if require_open and new_run:
+    if require_open and end < len(events):
         raise Fail("the approved migration has ended; a new run requires its own approval")
     return lines, events, run, run_start, last, fingerprints
 
@@ -156,14 +175,7 @@ def phase_states(ledger, version, fingerprint, numbers):
         raise Fail("phase order: plan phase numbers must be ascending")
     completions, active_version, outcome = {}, None, None
     stopped = restored = started = False
-    warnings = {}
-    if run_start == 0:
-        update_warnings(lines[:events[0][0]], warnings)
-    elif events[run_start - 1][1] == "MIGRATION STOPPED":
-        # The STOP report records the project and checkpoint. New decisions may
-        # already be recorded before the new run's first approval heading.
-        stop_line = events[run_start - 1][0]
-        update_warnings(lines[stop_line + 1:events[run_start][0]], warnings)
+    warnings = warnings_at_run_start(lines, events, run_start)
     plan_only = events[last][2] == "PLAN ONLY"
     for index in range(run_start, len(events)):
         line, event, _ = events[index]

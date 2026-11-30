@@ -1,8 +1,11 @@
 """Find and read the evidence wrapper's protected sources before launching a check."""
 import codecs
+import errno
 import fnmatch
 import os
+from pathlib import Path
 import stat
+import unicodedata
 
 from checkpoint import STATE_DIR
 from gitrun import Fail, is_link
@@ -51,16 +54,20 @@ def secret_text(path):
 
 
 def secret_files(project):
-    """Every secret file in the project, outside dependency, build-output and cache folders — through a link to a
-    plain file too. A folder that cannot be listed, or that is a link, stops the run: a secret file inside it would
-    not be found, and its values would reach the evidence unmasked."""
+    """Find secret files by walking real folders. A folder link needs a target covered by that same walk."""
     def unreadable(error):
         raise Fail("cannot list the folder %s to find secret files (%s)" % (error.filename, error.strerror or error))
     def recognized(name):
         return any(fnmatch.fnmatchcase(name.lower(), pattern) for pattern in SECRET_FILES)
 
-    found = []
-    for folder, dirs, names in os.walk(str(project), onerror=unreadable):
+    def folder_key(path, info):
+        # Allow equivalent path spellings on case- or normalization-insensitive volumes.
+        # The device and inode must also match the real directory that was listed.
+        return unicodedata.normalize("NFC", str(path)).casefold(), info.st_dev, info.st_ino
+
+    found, links, visited = [], [], set()
+    for folder, dirs, names in os.walk(os.path.realpath(project), onerror=unreadable, followlinks=False):
+        visited.add(folder_key(folder, os.lstat(folder)))
         kept = []
         for name in dirs:
             path = os.path.join(folder, name)
@@ -69,11 +76,41 @@ def secret_files(project):
             if recognized(name):
                 raise Fail("%s is a directory; its values cannot be masked" % path)
             if is_link(path):
-                raise Fail("%s is a link to a folder — secret files inside it would not be found; run the check "
-                           "with that folder in place, or add it to the plan as out of scope" % path)
-            kept.append(name)
+                links.append(path)
+            else:
+                kept.append(name)
         dirs[:] = kept
         for name in names:
-            if recognized(name):
-                found.append(os.path.join(folder, name))
+            path = os.path.join(folder, name)
+            secret_name = recognized(name)
+            if is_link(path):
+                # os.walk also lists a link here when it couldn't determine its target type.
+                try:
+                    target_mode = os.stat(path).st_mode
+                except OSError as error:
+                    if not secret_name and error.errno in (errno.ENOENT, errno.ELOOP):
+                        continue
+                    message = "%s: link could not be checked (%s)" % (path, error.strerror or error)
+                    if secret_name:
+                        message += " — its values cannot be read and masked"
+                    raise Fail(message)
+                if stat.S_ISDIR(target_mode):
+                    if secret_name:
+                        raise Fail("%s is a directory; its values cannot be masked" % path)
+                    links.append(path)
+                    continue
+            if secret_name:
+                found.append(path)
+    for link in links:
+        try:
+            target = Path(link).resolve(strict=True)
+            info = target.stat()
+        except (OSError, RuntimeError) as error:
+            raise Fail("%s: folder link could not be checked after the walk (%s)" % (link, error))
+        if not stat.S_ISDIR(info.st_mode):
+            raise Fail("%s no longer resolves to a folder after the walk" % link)
+        if folder_key(target, info) in visited:
+            continue
+        raise Fail("%s is a link to a folder — secret files inside it would not be found; run the check "
+                   "with that folder in place, or add it to the plan as out of scope" % link)
     return found

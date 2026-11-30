@@ -1,6 +1,7 @@
 #!/usr/bin/python3 -I
 """Publish plan records and check baseline approval inside the project's locked state directory."""
 import argparse
+from contextlib import contextmanager
 import ctypes
 import os
 from pathlib import Path
@@ -64,18 +65,21 @@ def exchange(directory, first, second):
 
 
 def publish(project, parent, directory, proposals, ignore=None):
+    """Install checked bytes, or retire an existing record when its replacement is None."""
     staged, cleanup, installed = {}, {}, []
     try:
         for name, (_, data) in proposals.items():
             temp = ".v2e-plan-" + uuid.uuid4().hex
-            fd = os.open(temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=directory)
             staged[name] = temp
+            if data is None:
+                continue
+            fd = os.open(temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=directory)
             with os.fdopen(fd, "wb") as dest:
                 cleanup[temp] = os.fstat(fd)
                 dest.write(data)
                 dest.flush()
                 os.fsync(dest.fileno())
-        for name, (before, _) in proposals.items():
+        for name, (before, data) in proposals.items():
             check_folder(project, parent, directory)
             if ignore is not None:
                 check_record(directory, ".gitignore", ignore)
@@ -84,12 +88,16 @@ def publish(project, parent, directory, proposals, ignore=None):
                 raise Fail("state record changed before publication: " + name)
             temp = staged[name]
             new = entry(directory, temp)
-            if before is None:
+            if data is None:
+                if before is None or new is not None:
+                    raise Fail("state record cannot be retired safely: " + name)
+                move_exclusive(directory, name, directory, temp)
+            elif before is None:
                 move_exclusive(directory, temp, directory, name)
             else:
                 exchange(directory, temp, name)
             installed.append((name, before, new))
-            cleanup.pop(temp)
+            cleanup.pop(temp, None)
             if before is not None:
                 old = entry(directory, temp)
                 if (not os.path.samestat(old, before) or old.st_nlink != 1
@@ -103,6 +111,10 @@ def publish(project, parent, directory, proposals, ignore=None):
         for name, before, new in reversed(installed):
             temp = staged[name]
             current = entry(directory, name)
+            if new is None:
+                cleanup.pop(temp, None)
+                move_exclusive(directory, temp, directory, name)
+                continue
             if current is None or not os.path.samestat(current, new):
                 cleanup.clear()
                 raise Fail("state changed during rollback; preserve the current entry and " + temp)
@@ -126,15 +138,14 @@ def check_record(directory, name, original):
         raise Fail("state record changed: " + name)
 
 
-def run(project, operation, data=None):
+@contextmanager
+def locked_state(project, *, create=False):
     import fcntl
-    if operation != "check-approval":
-        require_untracked_state(project)
     with project_directory_fd(project, ()) as parent:
         owner = os.fstat(parent)
         if owner.st_uid != os.geteuid() or owner.st_mode & 0o022 or not no_acl(parent):
             raise Fail("the project directory must be owner-controlled for state publication")
-        if entry(parent, STATE_DIR) is None and operation != "check-approval":
+        if entry(parent, STATE_DIR) is None and create:
             try:
                 os.mkdir(STATE_DIR, 0o700, dir_fd=parent)
             except FileExistsError:
@@ -145,40 +156,47 @@ def run(project, operation, data=None):
             except BlockingIOError:
                 raise Fail("the state directory is busy; retry after the current operation finishes")
             check_folder(project, parent, directory)
-            if operation == "check-approval":
-                from mapledger import current_approval
-                plan_info, plan = snapshot(directory, PLAN)
-                ledger_info, ledger = snapshot(directory, LEDGER)
-                if plan is None or ledger is None:
-                    raise Fail("the plan and its approval record are required")
-                versions = PlanEntries(plan.decode("utf-8")).versions
-                if len(versions) != 1:
-                    raise Fail("the plan must show one version")
-                fingerprint = git(["hash-object", "--no-filters", "--stdin"], cwd=project,
-                                  stdin=plan).stdout.decode("ascii").strip()
-                _, events, _, _, approved, _ = current_approval(
-                    ledger.decode("utf-8"), versions.pop(), fingerprint, require_open=True)
-                if (events[approved][2] != "DISPOSABLE FIXTURE CONFIRMED"
-                        and not any(event == "DISPOSABLE FIXTURE CONFIRMED"
-                                    for _, event, _ in events[approved + 1:])):
-                    raise Fail("PLAN ONLY: record the owner's confirmation of a disposable project "
-                               "with synthetic secrets before creating the baseline")
-                check_folder(project, parent, directory)
-                for name, info in ((PLAN, plan_info), (LEDGER, ledger_info)):
-                    check_record(directory, name, info)
-                return
-            name = TARGETS[operation]
-            existing, old = snapshot(directory, name)
-            ignore, contents = snapshot(directory, ".gitignore")
-            if contents not in (None, b"*\n", b"*"):
-                raise Fail("the state .gitignore must contain the single line *")
-            proposals = {} if ignore else {".gitignore": (None, b"*\n")}
-            if operation == "append-ledger":
-                if old and not old.endswith(b"\n"):
-                    old += b"\n"
-                data = (old or b"") + data
-            proposals[name] = (existing, data)
-            publish(project, parent, directory, proposals, ignore)
+            yield parent, directory
+
+
+def run(project, operation, data=None):
+    if operation != "check-approval":
+        require_untracked_state(project)
+    with locked_state(project, create=operation != "check-approval") as (parent, directory):
+        if operation == "check-approval":
+            from mapledger import current_approval
+            plan_info, plan = snapshot(directory, PLAN)
+            ledger_info, ledger = snapshot(directory, LEDGER)
+            if plan is None or ledger is None:
+                raise Fail("the plan and its approval record are required")
+            versions = PlanEntries(plan.decode("utf-8")).versions
+            if len(versions) != 1:
+                raise Fail("the plan must show one version")
+            fingerprint = git(["hash-object", "--no-filters", "--stdin"], cwd=project,
+                              stdin=plan).stdout.decode("ascii").strip()
+            _, events, _, _, approved, _ = current_approval(
+                ledger.decode("utf-8"), versions.pop(), fingerprint, require_open=True)
+            if (events[approved][2] != "DISPOSABLE FIXTURE CONFIRMED"
+                    and not any(event == "DISPOSABLE FIXTURE CONFIRMED"
+                                for _, event, _ in events[approved + 1:])):
+                raise Fail("PLAN ONLY: record the owner's confirmation of a disposable project "
+                           "with synthetic secrets before creating the baseline")
+            check_folder(project, parent, directory)
+            for name, info in ((PLAN, plan_info), (LEDGER, ledger_info)):
+                check_record(directory, name, info)
+            return
+        name = TARGETS[operation]
+        existing, old = snapshot(directory, name)
+        ignore, contents = snapshot(directory, ".gitignore")
+        if contents not in (None, b"*\n", b"*"):
+            raise Fail("the state .gitignore must contain the single line *")
+        proposals = {} if ignore else {".gitignore": (None, b"*\n")}
+        if operation == "append-ledger":
+            if old and not old.endswith(b"\n"):
+                old += b"\n"
+            data = (old or b"") + data
+        proposals[name] = (existing, data)
+        publish(project, parent, directory, proposals, ignore)
 
 
 def main():

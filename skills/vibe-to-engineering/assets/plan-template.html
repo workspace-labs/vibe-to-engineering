@@ -9,6 +9,8 @@
   - Escape &, < and > in text you insert (trees and code included). Two literal braces are written &#123;&#123;.
   - Keep the file static and self-contained: no scripts or event handlers, no external stylesheets, fonts or images,
     and no meta lines besides the two in the head.
+  - Start with the output of scripts/plan_trees.py (a JSON change list on stdin). It fills the two full trees,
+    file totals, and the path and change columns of the every-file table from the same measured inventory.
   - Trees: plain text from `checkpoint.py tree`, without its title line and its closing count lines (the page's
     legend and section 3 say the same). On the overview page each tree holds about 30 lines at most
     (`tree --depth 2` shortens one); a longer tree is not hidden, it spills visibly, so look at the page.
@@ -123,6 +125,14 @@ pre.tree { font-family: var(--mono); font-size: 7.3pt; line-height: 1.32; margin
 .steps li span { display: block; color: var(--muted); font-size: 8.2pt; line-height: 1.35; }
 .legend { margin-top: 3mm; font-size: 7.8pt; color: var(--muted); }
 .legend span + span { margin-left: 5mm; }
+
+/* The full inventory uses normal document flow; long paths wrap and trees continue across pages. */
+pre.full-tree { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 8pt; line-height: 1.5; break-inside: auto; }
+.full-tree .unchanged { color: var(--muted); }
+.full-tree .edited, .full-tree .split { color: var(--now); }
+.full-tree .moved { color: var(--move); }
+.full-tree .new { color: var(--goal); }
+.full-tree .removed { color: var(--material-ink); }
 
 /* tables: solid banner header, full grid, zebra rows, a firm closing line */
 table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.6pt; margin: 1.5mm 0 5mm; }
@@ -290,6 +300,17 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
 </section>
 
 <!-- ============ Every file: before → after, and who owns each job ============ -->
+<section class="sheet" id="full-tree-before">
+  <h2>Full tree: before</h2>
+  <p class="lead">Measured from the current inventory. Arrows name the destination of a move or split. ✗ marks a removal and ~ an edit.</p>
+  <pre class="tree full-tree">{{FULL_TREE_BEFORE}}</pre>
+</section>
+<section class="sheet" id="full-tree-after">
+  <h2>Full tree: after</h2>
+  <p class="lead">Planned from the measured tree and the proposed changes. Grey means unchanged. + marks a new file, → a move from the named source, and ~ an edit. Split parts name their source.</p>
+  <p>{{TREE_TOTALS}}</p>
+  <pre class="tree full-tree">{{FULL_TREE_AFTER}}</pre>
+</section>
 <section class="sheet" id="files">
   <h2><span class="n">3</span>Every file: before → after</h2>
   <p class="lead">Every file in the project, including the ones the migration never touches. Totals, from <span class="path">checkpoint.py tree --current</span>: {{FILE_TOTALS}}</p>

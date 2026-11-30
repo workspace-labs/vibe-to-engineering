@@ -20,6 +20,23 @@ class Protocol(unittest.TestCase):
         self.plan = (SKILL_DIR / "references" / "migration-plan.md").read_text(encoding="utf-8")
         self.template = (SKILL_DIR / "assets" / "plan-template.html").read_text(encoding="utf-8")
 
+    def test_browser_and_electron_safety_net_requires_state_local_fixtures_and_repeatability(self):
+        section = self.plan.split("## 3. Verification:", 1)[1].split("## 4.", 1)[0]
+        self.assertIn("**Browser and Electron safety-net checks.**", section)
+        rules = section.split("**Browser and Electron safety-net checks.**", 1)[1].split("\n**", 1)[0]
+        for requirement in (
+                "Before writing it, list the app’s external requests", "Keep outbound network blocked",
+                "exact local fixtures", "including fonts", "files already in the project",
+                "system fallback and record which face it replaced", "Download nothing and keep the console assertions",
+                "each wait a deadline", "present, visible and enabled", "the menu is open",
+                "named font faces have loaded", "After a reload, wait for the new page and its required control",
+                "fixed delay or a “document complete” event alone", "On timeout, report the missing state",
+                "Never conceal it with a retry, a longer delay or a weaker assertion",
+                "at least twice against the unchanged baseline", "report both at the gate and withhold the harness",
+                "Record a cause only when evidence establishes it"):
+            with self.subTest(requirement=requirement):
+                self.assertIn(requirement, rules)
+
     def test_plan_only_confirmation_and_enrollment_at_every_entry_point(self):
         resume = self.text.split("2. **Resume", 1)[1].split("**Conventions.", 1)[0]
         backup = self.text.split("## 6. CREATE + VERIFY BACKUP", 1)[1].split("Before step 1", 1)[0]
@@ -156,6 +173,21 @@ class Protocol(unittest.TestCase):
         standard = (SKILL_DIR / "references" / "engineering-standard.md").read_text(encoding="utf-8")
         severity = standard.split("\n## 4. ", 1)[1].split("\n## ", 1)[0]
         self.assertIn("not acted on unless the human asks", severity)
+
+    def test_full_plan_trees_and_final_evidence_are_part_of_the_workflow(self):
+        plan_step = self.text.split("## 4. CREATE MIGRATION PLAN", 1)[1].split("## 5.", 1)[0]
+        final_step = self.text.split("## 9. FINAL REVIEW", 1)[1].split("## Always", 1)[0]
+        files = self.text.split("## Files written in the project", 1)[1].split("## The checkpoint tool", 1)[0]
+        for instructions in (plan_step, self.plan):
+            self.assertIn("plan_trees.py --project", instructions)
+        for title in ("Full tree: before", "Full tree: after"):
+            self.assertIn(title, self.template)
+        self.assertIn("migration_evidence.py --project", final_step)
+        self.assertLess(final_step.index("checkpoint.py verify NN-final"), final_step.index("migration_evidence.py"))
+        for field in ("Baseline checkpoint:", "Final checkpoint:", "Evidence page: NOT CREATED"):
+            self.assertIn(field, final_step)
+        for output in ("Migration-Evidence.html", "Migration-Evidence.pdf"):
+            self.assertIn(output, files)
 
     def test_checkpoint_comparisons_report_their_limits(self):
         limit = "does not prove the absence of reads, remote writes or temporary changes"

@@ -25,6 +25,49 @@ import render_pdf
 
 
 class RendererPlatform(unittest.TestCase):
+    def test_only_browser_signals_offer_sandbox_guidance_and_preserve_the_previous_pdf(self):
+        hint = ("Chrome may be blocked by a sandbox. If your agent runs commands in a sandbox, "
+                "ask to run this PDF step outside it.")
+        cases = (
+            (subprocess.CompletedProcess([], -6, b"", b"fixture browser log"), "exit -6", True),
+            (subprocess.CompletedProcess([], 7, b"", b"fixture browser log"), "exit 7", False),
+            (subprocess.TimeoutExpired([], 180), "did not finish within 3 minutes", False),
+            (subprocess.CompletedProcess([], -6, b"", b"Content Security Policy"), "content security policy", False),
+            (subprocess.CompletedProcess([], 0, b"", b"fixture browser log"), "exit 0", False),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory).resolve()
+            project = base / "project"
+            project.mkdir()
+            html, pdf = project / "plan.html", project / "plan.pdf"
+            html.write_bytes(b"<!DOCTYPE html><p>Example</p>")
+            pdf.write_bytes(b"previous PDF")
+            name_map = base / "private-map.json"
+            name_map.write_text('{"fixture browser log":"private-log"}', encoding="utf-8")
+            for response, reason, signalled in cases:
+                for confidential in (False, True):
+                    args = ["render_pdf.py", str(html), str(pdf)]
+                    if confidential:
+                        args += ["--name-map", str(name_map)]
+                    out = io.StringIO()
+                    with self.subTest(reason=reason, confidential=confidential), \
+                            mock.patch.object(render_pdf, "require_supported_platform"), \
+                            mock.patch.object(render_pdf, "find_browser", return_value="/fixture/browser"), \
+                            mock.patch.object(render_pdf.subprocess, "run", side_effect=[response]) as launch, \
+                            contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+                        self.assertEqual(render_pdf.main(args), 1)
+                        self.assertEqual(launch.call_count, 1)
+                        self.assertNotIn("--no-sandbox", launch.call_args.args[0])
+                        self.assertEqual(pdf.read_bytes(), b"previous PDF")
+                        output = out.getvalue()
+                        if confidential:
+                            self.assertIn("Confidential plan printing failed.", output)
+                            self.assertNotIn("fixture browser log", output)
+                            self.assertNotIn("/fixture/browser", output)
+                        else:
+                            self.assertIn(reason, output)
+                        self.assertEqual(output.count(hint), int(signalled))
+
     def test_unsupported_platform_refuses_before_argument_paths_or_io(self):
         for platform in ("win32", "linux", "freebsd"):
             for argv in ([], ["render_pdf.py", "private-plan.html", "existing-plan.pdf"]):

@@ -62,9 +62,13 @@ a yes/no word is a setting, left readable and named in the summary — never a l
 inside another value unless it was given with '=' to a setting's name (PORT=8000 in a list). Anything shaped like a
 private key, an access token or a password is masked wherever it appears, and so is anything printed after a name that
 says secret and '=' or ':'. Every match is found in the output as the check printed it before any is replaced, so masking
-one value never hides another from these rules. A secret file that is a
-link is read through the link; a folder that cannot be listed, or a linked folder, stops the run before the check,
-because secret files inside it would not be found — and so does a secret file this tool cannot read completely (binary,
+one value never hides another from these rules. The scan reads a link with a secret-file name that points to a
+regular file. It never descends through folder links. It refuses unlistable folders and folder links with secret-file
+names. Each other link identified as a folder during the walk must still resolve to a real folder visited in that
+walk when rechecked. For links listed with files, the scan continues past a missing target (ENOENT) or a link loop
+(ELOOP) only for an ordinary name. Either error for a secret-file name stops the check before launch because its
+values cannot be read and masked. Any other lookup error stops the check with the reason the link could not be
+checked. It also refuses a secret file this tool cannot read completely (binary,
 an encoding without a byte order mark, or anything its reader does not understand, such as a quote never closed) or
 that holds a value only the program reading it can make out (a YAML tag PyYAML decodes to bytes, however it is
 written); a .env file outside the literal boundary — a reference, expansion or interpolation anywhere in a value ('$'

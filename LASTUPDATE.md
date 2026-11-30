@@ -1,4 +1,26 @@
-# Latest update — 2026-11-28
+# Latest update — 2026-11-30
+
+## Round 2 Fix 1 — ordinary stale links
+
+In **0.7.1-dev**, an ordinary broken or looping link allows checks to run when the operating system reports a missing target or a link loop. An unreadable secret-named link or a permission error still stops the check before launch and gives the reason. A folder link must still resolve to a directory the scan visited.
+
+Both Python versions passed all 274 portable tests. On macOS, 576 of 580 selected tests passed. Four browser print checks failed in the sandbox. [G1 validation](TEST-EVIDENCE.md)
+
+## Test findings, Round 2
+
+Candidate **0.7.1-dev** builds on Claude’s approved Round 1 working tree. In a synthetic app bundle, ten framework links resolved to folders the scan had visited. The check ran and masked all five fixture values. The workflow now specifies how to wait for a browser screen, when to end a check batch, and what to offer after two failed corrections. A browser signal adds a sandbox hint to the PDF diagnostic.
+
+Both Python versions passed 271 portable tests. Native macOS testing ran 575 of 606 discovered methods. Four print checks failed inside the sandbox. [Round 2 validation](TEST-EVIDENCE.md)
+
+## Round 1 Fix 1
+
+The evidence page now checks each reported gap against its recorded owner decision. At 100 saved files, the plan groups wholly unchanged folders in the file table and keeps each file visible in both full trees. New final checkpoints tolerate a changed volume device number. The evidence page has a 2 mm gap above its closing paragraph.
+
+Both Python versions passed 265 portable tests. The native selection passed 558 of 562, with four browser print failures in the sandbox. The two updated HTML samples await Claude’s print check. [Validation evidence](TEST-EVIDENCE.md)
+
+## Full plan trees and final evidence
+
+Candidate **0.7.0-dev**, Round 1, adds generated before and planned after trees to the plan. A separate evidence page compares the recorded checkpoints after the migration, preserves outcome exceptions, and reports the measured file and line changes by folder. See [test results](TEST-EVIDENCE.md).
 
 ## Windows portable checks
 

@@ -28,6 +28,7 @@ import tempfile
 import time
 from pathlib import Path
 from collections import namedtuple
+from contextlib import contextmanager
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # the modules beside this file
 from gitrun import (EXECUTABLE, Fail, GITLINK, SYMLINK, blob_id, configure_output,
@@ -39,6 +40,7 @@ from watched import (CONTENTS_MARK, DEFAULT_EXCLUDES, KEY_NAME, changed_since, f
 from trusted_tools import external_temp_root
 from store_transaction import ACTIVE, RETIRED, transaction
 from treeview import print_tree
+from final_checkpoint import DISK_MARK, FINAL_LABEL, disk_witness, record_verified, require_disk
 from private_names import IncompleteMapping, load_name_map
 from platformgate import PlatformRefusal, require_supported_platform
 
@@ -132,7 +134,7 @@ def require_untracked_state(project):
                            "records. The owner must decide how to handle its tracking or use a clean project copy.")
 
 
-def check_state_folder(project):
+def check_state_folder(project, *, read_key=True):
     """Refuse a state folder, ignore file or store that could make a write land anywhere else (G7): a link or
     junction on the way, a special file, or a store that git would redirect to another repository."""
     state = project / STATE_DIR
@@ -144,7 +146,7 @@ def check_state_folder(project):
             raise Fail("%s is a link or not a plain %s — checkpoints are written only inside the project's own %s "
                        "folder. Nothing was changed" % (path, "folder" if folder else "file", STATE_DIR))
     key = state / KEY_NAME
-    if key.exists():
+    if read_key and key.exists():
         fingerprint_key(key, create=False)
     ignore = state / ".gitignore"
     if ignore.exists() and ignore.stat().st_nlink != 1:
@@ -204,9 +206,9 @@ def prepare_store(project, git_project):
     return store
 
 
-def read_store(project, allow_absent=False):
+def read_store(project, allow_absent=False, *, read_key=True):
     """Open a complete store for display without creating or synchronizing metadata."""
-    check_state_folder(project)
+    check_state_folder(project, read_key=read_key)
     store = store_path(project)
     if allow_absent and not store.exists() and store.parent.is_dir():
         return None  # a refused first save published no store
@@ -514,7 +516,7 @@ def resolve(store, label):
     return found.stdout.strip().decode()
 
 
-def save_checkpoint(store, tree, label, found, contents):
+def save_checkpoint(store, tree, label, found, contents, witness=None):
     """Commit a tree under a new label with what it does not hold; a label that exists already is refused (G3)."""
     if label_exists(store, label):
         raise Fail("checkpoint %r already exists — labels are permanent; choose a new one" % label)
@@ -522,6 +524,8 @@ def save_checkpoint(store, tree, label, found, contents):
         label, IGNORED_MARK, json.dumps([os.fsdecode(rel) for rel in found.ignored]),
         NESTED_MARK, json.dumps([os.fsdecode(rel) for rel in found.nested]),
         CONTENTS_MARK, json.dumps(contents, sort_keys=True))
+    if witness is not None:
+        message += DISK_MARK + json.dumps(witness) + "\n"
     # The message goes in on stdin: listing every ignored file, it can be megabytes, far past what one command-line
     # argument may hold (1 MB in all on macOS, 128 KB for one argument on Linux).
     commit = git(["commit-tree", "--no-gpg-sign", "-F", "-", tree], store=store,
@@ -595,8 +599,12 @@ def cmd_create(project, args):
     store = prepare_store(project, git_project)
     if label_exists(store, args.label):
         raise Fail("checkpoint %r already exists — labels are permanent; choose a new one" % args.label)
+    witness = disk_witness(survey(project, store, git_project)) if FINAL_LABEL.fullmatch(args.label) else None
     tree, found = snapshot(project, store, git_project, allow_empty=False)
-    commit = save_checkpoint(store, tree, args.label, found, watched_contents(project, found.ignored, key_path(project)))
+    contents = watched_contents(project, found.ignored, key_path(project))
+    if witness is not None:
+        require_disk(witness, survey(project, store, git_project))
+    commit = save_checkpoint(store, tree, args.label, found, contents, witness)
     for rel in repositories(found):
         warn("nested repository %s is not saved in checkpoints — its own git keeps its committed work, and it holds "
              "no other work now" % show(rel))
@@ -606,7 +614,10 @@ def cmd_create(project, args):
 
 def cmd_verify(project, args):
     store = open_store(project)
-    count = verify_commit(project, store, resolve(store, args.label), args.label)
+    commit = resolve(store, args.label)
+    count = verify_commit(project, store, commit, args.label)
+    if FINAL_LABEL.fullmatch(args.label):
+        record_verified(project, args.label, commit)
     print("verified %s: all %d files come back byte for byte, under exactly their saved names" % (args.label, count))
     return 0
 
@@ -676,20 +687,26 @@ def cmd_diff(project, args):
     return 3
 
 
-def current_survey_read_only(project):
-    """What a checkpoint would hold now — the files, and the ignored files and nested repositories it would leave
-    out — found without writing anything in the project (G9)."""
+@contextmanager
+def current_inventory_view(project):
+    """The read-only Git view for surveying files and querying the same ignore rules for planned paths."""
     if is_git_project(project):
-        return survey(project, None, True)
+        yield None, True
+        return
     temp = tempfile.mkdtemp(prefix="v2e-tree-", dir=str(external_temp_root(project)))
     try:
         store = os.path.join(temp, "store.git")
         git(["init", "--bare", "--quiet", "--template=", store], project=project)
         write_lf(os.path.join(store, "info", "exclude"),
                  "\n".join(["/" + STATE_DIR + "/"] + list(DEFAULT_EXCLUDES)) + "\n")
-        return survey(project, store, False)
+        yield store, False
     finally:
         remove_temp(temp)
+
+
+def current_survey_read_only(project):
+    with current_inventory_view(project) as (store, git_project):
+        return survey(project, store, git_project)
 
 
 def cmd_tree(project, args):

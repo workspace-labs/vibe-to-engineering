@@ -989,6 +989,7 @@ def main(argv):
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 code = render_project(project, names)
             print("Confidential map written." if code == 0 else "Confidential map printing failed.")
+            render_pdf.report_sandbox_hint(code)
             return code
         return render_project(project)
     except (Fail, PlatformRefusal, OSError, UnicodeError, ValueError, OverflowError) as error:

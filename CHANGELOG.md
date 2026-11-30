@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.1-dev] - 2026-11-30
+
+- Accept a framework folder link in the secret scan only after its real directory was visited in the same walk. The scan prunes folder links and keeps the existing excluded folders. Checks can proceed when an ordinary filename links to a missing target or forms a link loop. Unreadable secret links and other lookup errors still stop the check.
+- Require browser and Electron safety-net checks to wait for the UI state they use, serve needed fixtures offline, and give consistent results on the unchanged baseline.
+- Count failed corrections in the phase ledger. After two, the failure report recommends stopping or restoring a named checkpoint and waits for the human.
+- Submit checks one at a time. A wrapper failure, refusal or invalid result ends the batch. A baseline check that ran and failed still counts toward the full baseline.
+- Add a sandbox hint when a signal ends Chrome during PDF printing. Use a single device-independent final-checkpoint fingerprint and remove the unreleased compatibility path.
+
+## [0.7.0-dev] - 2026-11-30
+
+- Generate both full plan trees and the file/change rows from the measured inventory and one explicit set of changes.
+- Add a separate post-build evidence page with the recorded outcome, exact-content moves, and measured files and lines per folder from the baseline and verified final checkpoints.
+
 ## [0.6.6-dev] - 2026-11-28
 
 - Write the portable test's valid `.env` fixture with an explicit LF on every host. The control now includes the wrapper's diagnostic if it fails.

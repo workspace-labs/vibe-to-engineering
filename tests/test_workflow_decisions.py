@@ -63,6 +63,39 @@ class Decisions(unittest.TestCase):
                     "accepted gaps and all required checks passed")
         self.expect("Final review", "AWAITING HUMAN APPROVAL", "blocking finding", "open warning")
 
+    def test_two_failed_corrections_gate_the_same_phase_across_sessions(self):
+        self.expect("CORRECT", "Offer an in-scope correction", "0 failed attempts", "1 failed attempt")
+        self.expect("CORRECT", "Recommend STOP or named RESTORE and wait", "2 or more failed attempts")
+        self.expect("Correction count", "Keep count", "new session", "different failure reason",
+                    "RETRY MIGRATION of same phase", "revision leaves this phase's approach unchanged")
+        self.expect("Correction count", "Record reset for this phase", "approved revision changes this phase's approach")
+        section = self.skill.split("## 8. When something breaks", 1)[1].split("## 9.", 1)[0]
+        for text in ("current run and phase", "CORRECT failed: <failed-label>", "count each distinct attempt once",
+                     "Corrections failed: n of 2", "Corrections reset: phase <n> — v<version> — <changed approach>",
+                     "match each CORRECT approval with its failed result", "name the missing evidence and wait",
+                     "do not offer or start another CORRECT"):
+            with self.subTest(instruction=text):
+                self.assertIn(text, section)
+        self.assertIn("two failed CORRECT attempts in the same phase", self.skill.split("**ONE APPROVAL", 1)[0])
+
+    def test_check_batch_stops_on_wrapper_or_record_failure_but_finishes_a_failed_baseline(self):
+        self.expect("Check batch", "Mark remainder NOT RUN and report",
+                    "wrapper 1", "wrapper 2", "wrapper 3", "missing record", "invalid record", "status mismatch")
+        self.expect("Baseline check", "Record FAIL and continue", "wrapper 0 and nonzero child exit",
+                    "wrapper 0 and child signal")
+        self.assertIn("### Running a check batch", self.skill)
+        section = self.skill.split("### Running a check batch", 1)[1].split("\n\n", 2)[1]
+        for text in ("one check at a time", "emission.read_result(stderr)", "actual wrapper exit status",
+                     "submit no further checks", "each remaining check", "N/A — NOT RUN", "never counts as a pass"):
+            with self.subTest(instruction=text):
+                self.assertIn(text, section)
+        link = "](#running-a-check-batch)"
+        for start, end in (("## 6. CREATE", "## 7."), ("## 7. PHASE", "## 8."),
+                           ("6. Do exactly the available transition", "**Restoring is never automatic."),
+                           ("**Restoring is never automatic.", "## 9."), ("## 9. FINAL", "## Always")):
+            with self.subTest(step=start):
+                self.assertIn(link, self.skill.split(start, 1)[1].split(end, 1)[0])
+
     def test_unreviewed_directive_changes_require_reconciliation(self):
         # Exact owner-facing instructions constrain the neighboring action label. This
         # is a deliberate editorial lock: it cannot interpret arbitrary natural language.
