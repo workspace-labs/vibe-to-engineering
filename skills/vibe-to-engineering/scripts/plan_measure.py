@@ -74,10 +74,41 @@ def secret_identities(reader, extra=()):
     return protected
 
 
-def check_ignore_rules(project, rules, protected, names, refuse_linked_rules=False):
+def hidden_alias(reader, unknown, allowed):
+    """Look only at metadata when a linked rule has a name outside the admitted tree.
+
+    A package-store hard link outside the project is fine. A second name in
+    state, Git internals or a nested repository must not become an ignore-rule read.
+    """
+    if not unknown:
+        return False
+    folders = [b".git", b".vibe-to-engineering"] + [p.rstrip(b"/") for p in reader.nested_roots]
+    while folders:
+        folder = folders.pop()
+        try:
+            with reader.parent(folder) as (parent, leaf):
+                info = os.stat(leaf, dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        if identity(info) in unknown:
+            return True
+        if stat.S_ISDIR(info.st_mode):
+            with reader.parent(folder + b"/entry") as (directory, _):
+                for name in os.listdir(directory):
+                    info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+                    child = folder + b"/" + os.fsencode(name)
+                    if identity(info) in unknown and child not in allowed:
+                        return True
+                    if stat.S_ISDIR(info.st_mode):
+                        folders.append(child)
+    return False
+
+
+def check_ignore_rules(project, rules, protected, names, reader):
     """Before Git consults ignore rules, detect known physical aliases using metadata alone."""
     git_project = is_git_project(project, include_ignored=True)
     rule_paths = [project / os.fsdecode(name) for name in rules] + configured_excludes(project, git_project)
+    allowed = set()
     if git_project:
         raw = git(["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
                   cwd=project, quiet=True).stdout
@@ -85,27 +116,38 @@ def check_ignore_rules(project, rules, protected, names, refuse_linked_rules=Fal
         if not raw.endswith(b"\n") or not path.is_absolute():
             raise PlanError("cannot identify the repository's exclude file")
         rule_paths.append(path)
+        if project in path.parents:
+            allowed.add(os.fsencode(path.relative_to(project)))
+    linked = {}
     for path in rule_paths:
         try:
             info = path.stat()
         except OSError:
             continue  # No verified endpoint. Git handles missing or unreadable rules as usual.
         reason = None
-        if identity(info) in protected or is_secret(os.fsencode(path)):
+        if (identity(info) in protected or is_secret(os.fsencode(path))
+                or (path.is_symlink() and is_secret(os.fsencode(path.resolve())))):
             reason = " is the same physical file as a known secret"
-        elif refuse_linked_rules:
-            if not stat.S_ISREG(info.st_mode):
-                reason = " is not a regular file"
-            elif info.st_nlink != 1 or (project in path.parents and path.is_symlink()):
-                reason = " has another physical name or is a project link"
+        elif not stat.S_ISREG(info.st_mode):
+            reason = " is not a regular file"
         if reason:
             label = "an ignore rule file"
             if project in path.parents and ".." not in path.parts:
                 label += " (%s)" % display_path(os.fsencode(path.relative_to(project)), names)
             raise PlanError(label + reason)
+        if info.st_nlink > 1 or (project in path.parents and path.is_symlink()):
+            linked[identity(info)] = info.st_nlink
+    if linked:
+        for info in reader.files.values():
+            inode = identity(info)
+            if inode in linked:
+                linked[inode] -= 1
+        if hidden_alias(reader, {inode for inode, missing in linked.items() if missing}, allowed):
+            raise PlanError("an ignore rule file has another physical name in protected project metadata")
 
 
-def admit_project(project, names=None, extra=(), *, refuse_linked_rules=False):
+
+def admit_project(project, names=None, extra=()):
     """Capture metadata before Git consults ignore rules or lists the saved names.
     Git itself reads ignore rules; nested repositories have their own inventory."""
     reader = ProjectReader(project, names)
@@ -136,7 +178,7 @@ def admit_project(project, names=None, extra=(), *, refuse_linked_rules=False):
             entry = reader.files.get(path)
             if entry is None or stat.S_ISDIR(entry.st_mode):
                 raise PlanError("a declared protected filename is missing or names a directory; check its public label")
-        check_ignore_rules(project, rules, secret_identities(reader, extra), names, refuse_linked_rules)
+        check_ignore_rules(project, rules, secret_identities(reader, extra), names, reader)
         return reader
     except OSError as error:
         raise PlanError("cannot admit the inventory before Git reads the project ignore rules") from error

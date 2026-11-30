@@ -12,64 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from plan_changes import PlanError
 
 
-# Keep reasons independent of source snippets. The first matching line is an inspection lead.
-# Earlier areas sort first, with executable project code ahead of samples and generated copies.
-def rule(title, reason, names, code):
-    return title, reason, re.compile(names, re.I), re.compile(code, re.I)
+from important_signals import AREAS
 
 
-RULES = (
-    rule("Keys and settings", "key or configuration reference",
-         r"(?:^|[/._-])(?:config|settings|credentials?|secrets?|env)(?:[/._-]|$)",
-         r"<hidden value>|\b(?:process\.env|import\.meta\.env|os\.environ|BuildConfig)\b|"
-         r"\b(?:getenv|env)\s*\(|\b(?:api[_-]?key|client[_-]?secret|access[_-]?token)\b"),
-    rule("Identity and permissions", "identity, role or session handling",
-         r"(?:^|[/._-])(?:auth(?:entication|orization)?|login|logout|session[s]?|"
-         r"identity|rbac|roles?|permissions?|admin(?:istration)?)(?:[/._-]|$)",
-         r"\b(?:signIn|signOut|isAdmin|requireRole|getSession|current_user|currentUser|"
-         r"authenticate|authorize|hasPermission|isAuthenticated|auth\.uid|session\.(?:get|user)|"
-         r"request\.user|req\.user|user\.role|claims\.role|PreAuthorize|authorizeRequests)\b"),
-    rule("Database and storage", "stored records, rules or file transfers",
-         r"(?:\.sql$|(?:^|[/._-])(?:migrations?|schema|policies|storage|uploads?|downloads?)(?:[/._-]|$))",
-         r"\b(?:(?:create|alter|drop)\s+(?:(?:or\s+replace|materialized)\s+)?"
-         r"(?:policy|table|function|procedure|trigger|view)|row\s+level\s+security|security\s+definer|"
-         r"match\s+/databases|allow\s+(?:read|write)|storage\.from|putObject|getObject|"
-         r"uploadFile|downloadFile|send_file|request\.files|req\.file|multipart/form-data)\b"),
-    rule("Server entry points", "incoming request handler",
-         r"(?:^|[/._-])(?:api|handlers?|endpoints?|controllers?|routes?|server)(?:[/._-]|$)",
-         r"(?:\b(?:app|router|server|fastify)\.(?:get|post|put|patch|delete|use|route|listen)\s*\(|"
-         r"\b(?:HandleFunc|createServer|urlpatterns|do_GET|do_POST|HttpGet|HttpPost)\b|"
-         r"@(?:RestController|RequestMapping|GetMapping|PostMapping|Controller|Route)\b|"
-         r"\bexport\s+(?:async\s+)?function\s+(?:GET|POST|PUT|DELETE|PATCH)\s*\()"),
-    rule("Outside text, links and commands", "renders outside text, opens a resource or runs a command",
-         r"(?:^|[/._-])(?:shell|launcher|webview|subprocess)(?:[/._-]|$)",
-         r"\b(?:innerHTML|outerHTML|dangerouslySetInnerHTML|v-html|insertAdjacentHTML|"
-         r"openExternal|openURL|window\.open|openFile|readFileSync|readFile|eval|execFile|execSync|"
-         r"child_process|subprocess\.(?:run|Popen)|os\.system|Runtime\.getRuntime|ProcessBuilder)\b|"
-         r"\b(?:open|fopen|exec|spawn)\s*\("),
-    rule("App and browser settings", "desktop, browser or mobile permissions and isolation",
-         r"(?:^|/)(?:AndroidManifest\.xml|Info\.plist|[^/]+\.entitlements|manifest\.json|"
-         r"electron-builder\.[^/]+|tauri\.conf\.json)$",
-         r"\b(?:contextIsolation|nodeIntegration|BrowserWindow|webSecurity|uses-permission|"
-         r"android:exported|NSAppTransportSecurity|setJavaScriptEnabled|content.security.policy|"
-         r"host_permissions|chrome\.permissions|WKWebView)\b"),
-    rule("Other services", "outgoing service request",
-         r"(?:^|[/._-])(?:integrations?|webhooks?|httpclient)(?:[/._-]|$)",
-         r"\b(?:fetch|XMLHttpRequest|WebSocket|URLSession|HttpClient|HttpRequest|"
-         r"urlopen|curl_exec|axios\.(?:get|post|request)|requests\.(?:get|post|request)|"
-         r"http\.(?:Get|Post|NewRequest))\s*[.(]"),
-    rule("Money, dates and limits", "calculation, deadline or limit",
-         r"(?:^|[/._-])(?:billing|payments?|prices?|pricing|tax|quotas?|limits?|deadlines?)(?:[/._-]|$)",
-         r"\b(?:amount|price|fee|tax|balance|discount|totalCents|expiry|deadline|expiresAt|"
-         r"quota|limit|MAX_[A-Z_]+)\s*(?:[<>!=+*/-]=?|:)|"
-         r"\b(?:Date\.now|DateTime\.now|datetime\.(?:now|utcnow)|BigDecimal|Decimal|"
-         r"calculate(?:Fee|Total|Price)|rateLimit)\s*\("),
-    rule("Saved data, errors and background work", "cached data, quiet error handling or background work",
-         r"(?:^|[/._-])(?:workers?|queues?|cron|cache|jobs?|persistence)(?:[/._-]|$)",
-         r"\b(?:localStorage|sessionStorage|indexedDB|SharedPreferences|UserDefaults|AsyncStorage|"
-         r"enqueue|scheduleJob|WorkManager|setInterval|create_task|serviceWorker|Scheduled)\b|"
-         r"\bcatch\s*(?:\([^)]{0,120}\))?\s*\{\s*\}|\bexcept\b[^:\n]{0,100}:\s*pass\b"),
-)
 LOWER = re.compile(r"(?:^|[/._-])(?:__tests__|tests?|specs?|fixtures?|examples?|samples?|"
                    r"vendor(?:ed)?|generated|dist|min|node_modules)(?:[/._-]|$)", re.I)
 MULTILINE_QUIET = re.compile(r"(?:\bexcept\b[^:\n]{0,100}:\s*$|\bcatch\s*(?:\([^)]{0,120}\))?\s*\{\s*$)")
@@ -80,35 +25,71 @@ def physical_count(text):
     return text.count("\n") + text.count("\r") - text.count("\r\n") + int(bool(text) and not text.endswith(("\r", "\n")))
 
 
-def classify(raw_path, label, masked, refused):
+PROSE = (".md", ".rst", ".txt", ".css", ".scss", ".less")
+TYPE_DECL = re.compile(r"^\s*(?:export\s+)?(?:declare\s+)?(?:type\s+[\w$]+(?:<[^;]{0,160}>)?\s*=|interface\s+[\w$]+\b)")
+DECLARATIONS = re.compile(r"^\s*(?:import\s+type\b|import\s+[^;]{0,160}\s+from\s+|from\s+\S+\s+import\s+)")
+
+
+def code_lines(lines, path):
+    """Omit whole-line comments and type declarations when collecting executable signals."""
+    block = False
+    type_depth = 0
+    for index, line in enumerate(lines):
+        stripped = line.lstrip()
+        if block:
+            _, end, stripped = stripped.partition("*/")
+            if not end:
+                continue
+            block = False
+            stripped = stripped.lstrip()
+        if stripped.startswith("/*"):
+            _, end, stripped = stripped[2:].partition("*/")
+            block = not end
+            stripped = stripped.lstrip()
+        if stripped.startswith(("//", "#", "--", "<!--")) or not stripped:
+            continue
+        if path.endswith((".ts", ".tsx", ".mts", ".cts")) and (type_depth or TYPE_DECL.match(stripped)):
+            type_depth = max(0, type_depth + stripped.count("{") - stripped.count("}"))
+            continue
+        if not DECLARATIONS.match(stripped):
+            yield index + 1, stripped
+
+
+def classify(raw_path, label, masked, refused, possible_key_lines=()):
     """Return only the public path, fixed vocabulary and physical line numbers."""
     path = raw_path.decode("utf-8", "surrogateescape")
     path_words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", path)
-    matches = {}
-    named = set()
-    for index, (_, _, by_name, _) in enumerate(RULES):
-        if by_name.search(path) or by_name.search(path_words):
-            named.add(index)
-
+    named = {i for i, area in enumerate(AREAS)
+             if area.names.search(path) or area.names.search(path_words)}
+    strong = {}
+    ordinary = {}
     count = None
     if masked is not None:
         lines = BREAKS.split(masked)
         if not lines[-1]:
             lines.pop()
         count = len(lines)
-        for number, line in enumerate(lines, 1):
-            for index, (_, _, _, signal) in enumerate(RULES):
-                if index not in matches and signal.search(line):
-                    matches[index] = number
-            if number > 1 and line.strip() in ("pass", "}", "};") and MULTILINE_QUIET.search(lines[number - 2]):
-                matches.setdefault(len(RULES) - 1, number - 1)
+        if not path.lower().endswith(PROSE):
+            for number, line in code_lines(lines, path.lower()):
+                for i, area in enumerate(AREAS):
+                    if i not in strong and area.strong and area.strong.search(line):
+                        strong[i] = number
+                    if i not in ordinary and area.ordinary and area.ordinary.search(line):
+                        ordinary[i] = number
+                if number > 1 and line in ("pass", "}", "};") and MULTILINE_QUIET.search(lines[number - 2]):
+                    ordinary.setdefault(len(AREAS) - 1, number - 1)
 
-    indexes = sorted(named.union(matches))
+    indexes = sorted(named | set(strong) | set(ordinary) | ({0} if possible_key_lines else set()))
     if not indexes and not refused:
         return None
-    reasons = [RULES[i][1] + (" (line %d)" % matches[i] if i in matches else " (file name)")
-               for i in indexes]
-    areas = [RULES[i][0] for i in indexes]
+    areas = [AREAS[i].title for i in indexes]
+    reasons = []
+    if possible_key_lines:
+        reasons.append("possible key (line %d)" % min(possible_key_lines))
+    for i in indexes:
+        line = strong.get(i, ordinary.get(i))
+        if line is not None or i in named:
+            reasons.append(AREAS[i].reason + (" (line %d)" % line if line is not None else " (file name)"))
     if refused:
         reasons.append("Contents unavailable: " + refused)
         if not areas:
@@ -117,7 +98,12 @@ def classify(raw_path, label, masked, refused):
     if lower:
         reasons.append("Lower priority (test, sample, generated or vendor path)")
     row = dict(path=label, area="; ".join(areas), reason="; ".join(reasons), lines=count, lower=lower)
-    return (lower, indexes[0] if indexes else len(RULES), -len(indexes), label), row
+    # Every strong signal outranks a weak one. Among equally strong files, break ties by
+    # strong subject count, then subject order, total subjects and the unique public name.
+    strength = 3 if possible_key_lines or strong else 2 if ordinary else 1 if named else 0
+    lead = 0 if possible_key_lines else min(strong or ordinary or named or {len(AREAS)})
+    priority = (lower, -strength, -(len(strong) + bool(possible_key_lines)), lead, -len(indexes), label)
+    return priority, row
 
 
 def important_rows(source, added=()):
@@ -127,9 +113,9 @@ def important_rows(source, added=()):
         raise PlanError("an added file is repeated")
     extra = []
     for path in source.paths:
-        masked, reason = source.read(path)
+        masked, reason, key_lines = source.read_with_lines(path)
         label = source.label(path)
-        item = classify(path, label, masked, reason)
+        item = classify(path, label, masked, reason, key_lines)
         if label in requested:
             if item:
                 raise PlanError("an added file is already in the program list")

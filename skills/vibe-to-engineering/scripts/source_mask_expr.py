@@ -1,4 +1,4 @@
-"""Track literal fragments and local names through simple source expressions, without executing code."""
+"""Follow literal assignments and string assembly. Never treat arbitrary function arguments as values."""
 from collections import defaultdict, deque
 from typing import NamedTuple
 import re
@@ -11,45 +11,70 @@ class Token(NamedTuple):
     quote: str
 
 
-# Numeric pieces are tokens too. Physical newlines delimit unbracketed statements.
-TOKEN = re.compile(r"""[a-zA-Z_$][\w$]*|[0-9][\w]*|'''|""" + '"""' + r"""|['"`]|\r\n|\r|\n|:=|=>|==|!=|<=|>=|\+=|[^\s]""")
+TOKEN = re.compile(r"""//|--|/\*|===|!==|:=|=>|==|!=|<=|>=|\+=|\?\?|\|\||\?:|->|[a-zA-Z_$][\w$]*|[0-9][\w]*|'''|""" +
+                   '"""' + r"""|['"`]|\r\n|\r|\n|[^\s]""")
 INTERPOLATED = re.compile(r"\$\{?([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\}")
 NAME = re.compile(r"[a-zA-Z_$][\w$]*\Z")
-SENSITIVE = re.compile(r"secret|passw(?:or)?d|passwd|passphrase|passcode|credential|api[_ .-]?key|access[_ .-]?key|"
-                       r"(?:public|private|signing|encryption|auth|session|service|client|anon|publishable)[_ .-]?key|"
-                       r"token|authorization|(?:^|[_ .-])(?:pwd|pass|salt|pin|key|jwt|psk|bearer)(?:$|[_ .-])", re.I)
-ORDINARY_KEYS = {"querykey", "foreignkey", "sortkey", "primarykey", "cachekey", "monkey", "hotkey"}
 BRACKETS = {"(": ")", "[": "]", "{": "}"}
-CLOSING = set(BRACKETS.values())
 BREAK = {"\n", "\r", "\r\n"}
-CONFIG = (".yaml", ".yml", ".toml", ".ini", ".conf", ".cfg", ".properties", ".env", ".sh", ".bash", ".zsh")
 LIMIT = 140000
 TOO_COMPLEX = "source exceeds masking complexity limit"
+SUFFIX = re.compile(r"(?:secrets?|tokens?|api_?keys?|(?:access|public|private|signing|encryption|auth|session|service|"
+                    r"client|anon|publishable)_?keys?|passwords?|passwds?|passphrases?|passcodes?|credentials?|"
+                    r"authorization|(?:^|_)(?:pwd|pass|salt|pin|jwt|psk|bearer))$", re.I)
+META = re.compile(r"(?:^|_)(?:verify|check|is|has|can|use|get|load|read|fetch|validate|remove|delete|compare|"
+                  r"allow|require|show|hide|generate|parse|hash|encrypt|decrypt|needs|supports)_", re.I)
+CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
 
 def sensitive(name):
-    return (len(name) <= 256 and name.lower().replace("_", "") not in ORDINARY_KEYS
-            and SENSITIVE.search(name) is not None)
+    if len(name) > 256:
+        return False
+    leaf = re.split(r"[.]", name)[-1].strip().strip("$")
+    snake = CAMEL.sub("_", leaf).replace("-", "_").lower()
+    return bool(SUFFIX.search(snake)) and not META.search(snake)
 
 
-def tokenize(text, multiline=False):
-    tokens = []
+def tokenize(text, path):
+    tokens, comments = [], []
+    multiline = path.endswith((".sh", ".sql", ".rb", ".php", ".yaml", ".yml", ".bash", ".zsh", ".json"))
+    line_hash = path.endswith((".py", ".rb", ".sh", ".yaml", ".yml", ".toml", ".properties", ".bash", ".zsh"))
     at = 0
+    jsx_tag = False
     while True:
         found = TOKEN.search(text, at)
         if not found:
-            return tokens
+            return tokens, comments
         value = found.group()
         start, at = found.span()
         quote = ""
+        if path.endswith((".jsx", ".tsx")):
+            if value == "<" and at < len(text) and (text[at].isalpha() or text[at] == "/"):
+                jsx_tag = "closing" if text[at] == "/" else "opening"
+            elif value == ">" and jsx_tag:
+                if jsx_tag == "opening" and text[start-1:start] != "/":
+                    at = JSX_TEXT.match(text, at).end()
+                jsx_tag = False
+        if value in ("//", "/*") or line_hash and value == "#" or path.endswith(".sql") and value == "--":
+            end = text.find("*/" if value == "/*" else "\n", at)
+            at = len(text) if end < 0 else end + (2 if value == "/*" else 0)
+            comments.append((start, at))
+            continue
+        if value == "/" and tokens and tokens[-1].value in ("=", "(", ",", "return", ":"):
+            regexp = REGEXP.match(text, start)
+            if regexp:
+                at = regexp.end()
+                continue
         if value[0] in "\"'`":
             quote = value
             stop = at
             while stop < len(text):
                 if text.startswith(quote, stop):
                     break
-                if not multiline and text[stop] in "\r\n" and len(quote) == 1 and quote != "`":
-                    break
+                if text[stop] in "\r\n" and not multiline and len(quote) == 1:
+                    # Only a template that started in an expression owns later lines.
+                    if quote != "`" or not tokens or tokens[-1].value not in ("=", "(", ",", ":", "+", "return"):
+                        break
                 if text[stop] == "\\":
                     stop += 1
                 stop += 1
@@ -62,157 +87,218 @@ def tokenize(text, multiline=False):
             raise ValueError(TOO_COMPLEX)
 
 
-def rhs(tokens, start):
-    """Indices of one assignment's expression. Refuse pathologically nested overlapping expressions."""
-    stack = []
-    previous = ""
-    at = start
-    while at < len(tokens):
-        token = tokens[at]
-        if not token.quote:
-            value = token.value
-            if value in BRACKETS:
-                stack.append(BRACKETS[value])
-            elif value in CLOSING:
-                if not stack or stack[-1] != value:
-                    break
-                stack.pop()
-            elif not stack:
-                if value in (";", ",", "#", "//") or (
-                        value in BREAK and previous not in ("+", "\\", "=", ":=", ":") and at != start):
-                    break
-        previous = token.value
-        at += 1
-        if at - start > LIMIT:
-            raise ValueError(TOO_COMPLEX)
-    return at
+JSX_TEXT = re.compile(r"[^<{]*")
+REGEXP = re.compile(r"/(?:\\[^\r\n]|\[(?:\\[^\r\n]|[^\]\\\r\n])*\]|[^/\\\[\r\n])+/[a-z]*")
+
+
+def partners(tokens):
+    stack, result = [], {}
+    for i, t in enumerate(tokens):
+        if t.quote:
+            continue
+        if t.value in BRACKETS:
+            stack.append((i, BRACKETS[t.value]))
+        elif stack and t.value == stack[-1][1]:
+            j, _ = stack.pop()
+            result[i], result[j] = j, i
+    return result
+
+
+def expression_bounds(tokens, pairs):
+    """Compute each expression end once. Skip nested function and object bodies in constant time."""
+    n = len(tokens)
+    ends = [n] * (n + 1)
+    for i in range(n-1, -1, -1):
+        t = tokens[i]
+        if not t.quote and t.value in BREAK | {";", ",", ")", "]", "}"}:
+            ends[i] = i
+        else:
+            jump = pairs.get(i, i) + 1
+            ends[i] = ends[jump] if jump > i else i
+    return ends
+
+
+class Expression(NamedTuple):
+    parts: list  # ordered literal tokens and/or simple variable names
+    joined: bool
+
+
+def literal_expression(tokens, start, end, pairs):
+    parts = []
+    joined = False
+    # A function body, object literal, property lookup or ordinary function call supplies no literal here.
+    i = start
+    while i < end:
+        t = tokens[i]
+        v = t.value
+        if t.quote:
+            parts.append(t)
+            if INTERPOLATED.search(v):
+                joined = True
+        elif v in ("+", "[", ",", "join", "concat"):
+            if v == "[" and i > start and NAME.fullmatch(tokens[i-1].value):
+                return None  # subscript looks up a value, its key is not the value
+            joined = True
+        elif v in ("(", ")", "]", ".") or v in BREAK:
+            if v == "." and (i+1 >= end or tokens[i+1].value not in ("join", "concat")):
+                return None
+        elif v and v[0].isdigit():
+            parts.append(t)
+        elif NAME.fullmatch(v):
+            if i+1 < end and tokens[i+1].value == "(" or v in ("function", "async", "await", "return", "new"):
+                return None
+            if i+1 < end and tokens[i+1].quote and v.lower() in ("f", "r", "b", "u"):
+                i += 1
+                continue
+            parts.append(v.lstrip("$"))
+        else:
+            return None
+        i += 1
+    return Expression(parts, joined) if parts else None
 
 
 def bindings(text, path, suspicious, hide):
-    tokens = tokenize(text, path.endswith((".sh", ".zsh", ".bash", ".sql", ".rb", ".php", ".yaml", ".yml", ".json")))
-    by_name = defaultdict(list)
-    jobs = []
-    assemblies = []
-    work = 0
-    config = path.endswith(CONFIG)
-    for i, token in enumerate(tokens[:-1]):
-        if token.quote or not i:
+    tokens, comments = tokenize(text, path)
+    pairs = partners(tokens)
+    ends = expression_bounds(tokens, pairs)
+    definitions, jobs, grouped = defaultdict(list), [], defaultdict(list)
+    candidates = []
+    n = len(tokens)
+    visits = 0
+    for i, op in enumerate(tokens[:-1]):
+        if not i or op.quote:
             continue
-        if token.value in ("=", ":=", ":", "+="):
-            name = tokens[i - 1].value
-            if name == "]" and i >= 3 and tokens[i-2].quote and tokens[i-3].value == "[":
-                name = tokens[i-2].value
-        elif token.value == "=>" and (tokens[i-1].quote or i >= 2 and tokens[i-2].value == ":"):
-            name = tokens[i-1].value
-        elif tokens[i - 1].value == "define" and i > 1 and tokens[i - 2].value == "#":
-            name = token.value
+        prev = tokens[i-1]
+        lhs = prev.value
+        if op.value in ("=", ":=", ":", "+="):
+            if lhs == "]" and i >= 3 and tokens[i-2].quote:
+                lhs = tokens[i-2].value
+            elif lhs == "]" and i >= 4 and tokens[i-3].value == ":" and tokens[i-4].value == "[":
+                lhs = tokens[i-2].value
+            elif lhs == "}" and i-1 in pairs:
+                left = pairs[i-1]-1
+                lhs = tokens[left].value if left >= 0 else ""
+            elif i >= 3 and tokens[i-2].value == ":":
+                lhs = tokens[i-3].value
+            elif i >= 3 and tokens[i-3].value in ("const", "var") and NAME.fullmatch(tokens[i-2].value):
+                lhs = tokens[i-2].value
+        elif op.value == "=>" and (prev.quote or i >= 2 and tokens[i-2].value == ":"):
+            pass
+        elif prev.value == "define" and i >= 2 and tokens[i-2].value == "#":
+            lhs = op.value
+        elif op.value in ("push", "append") and i >= 2 and prev.value == "." and tokens[i+1].value == "(":
+            lhs = tokens[i-2].value
+            end = pairs.get(i+1)
+            expr = literal_expression(tokens,i+2,end,pairs) if end is not None else None
+            if expr:
+                grouped[lhs].append(expr)
+                definitions[lhs].append(expr)
+            continue
         else:
             continue
-        # A trailing type annotation in TS/Kotlin/Python, e.g. token: string = "...",
-        # supplies the same value to both bindings. Taint the type-labelled RHS too.
-        first = i + 1
-        end = rhs(tokens, first)
-        work += end - first
-        if work > max(8192, 12 * len(tokens)):
-            raise ValueError(TOO_COMPLEX)
-        literals, refs = [], set()
-        for j in range(first, end):
-            item = tokens[j]
-            value = item.value
-            if item.quote:
-                # A literal naming an environment setting is a lookup, not its value.
-                lookup = (j >= 2 and tokens[j-1].value in ("[", "(")
-                          and tokens[j-2].value in ("env", "ENV", "environ", "getenv", "getEnv"))
-                if not lookup:
-                    literals.append(item)
-                for ref in INTERPOLATED.finditer(value):
-                    refs.add((ref.group(1) or ref.group(2)).lstrip("$"))
-            elif NAME.fullmatch(value):
-                refs.add(value.lstrip("$"))
-            elif value and value[0].isdigit():
-                literals.append(item)
-        identifier = name.lstrip("$")
-        if len(identifier) <= 256:
-            by_name[identifier].append((first, end, literals, refs))
-        parts = (first, end, literals, refs)
-        if sensitive(name):
-            jobs.append(parts)
-        elif any(not t.quote and t.value in ("+", "[", "join", "concat") or
-                 t.quote and INTERPOLATED.search(t.value) for t in tokens[first:end]):
-            assemblies.append(parts)
+        if not lhs or len(lhs) > 256 or not (NAME.fullmatch(lhs.lstrip("$")) or sensitive(lhs)):
+            continue
+        start = i + 1
+        while start < n and tokens[start].value in BREAK:
+            start += 1
+        end = ends[start]
+        # Check only top-level fallback branches. Arguments inside checkRole(...) and
+        # selectors in env["API_KEY"] never become source definitions to trace.
+        key = sensitive(lhs)
+        fallback = None
+        cursor = start
+        while cursor < end:
+            visits += 1
+            if visits > max(8192, 12*n):
+                raise ValueError(TOO_COMPLEX)
+            item = tokens[cursor]
+            if not item.quote and item.value in ("??", "||", "?:", "or"):
+                fallback = cursor + 1
+            if fallback is None:
+                if (item.quote or NAME.fullmatch(item.value)) and sensitive(item.value):
+                    key = True
+                if (cursor > start and item.value in ("[", "(") and cursor+1 < end and tokens[cursor+1].quote
+                        and tokens[cursor-1].value.lower() in ("env","environ","getenv","getenvironmentvariable")
+                        and sensitive(tokens[cursor+1].value)):
+                    key = True
+            cursor = max(cursor, pairs.get(cursor,cursor)) + 1
+        expr = literal_expression(tokens,fallback if fallback is not None else start,end,pairs)
+        if expr is None:
+            continue
+        name = lhs.lstrip("$")
+        definitions[name].append(expr)
+        if sensitive(lhs) or fallback is not None and key:
+            jobs.append(expr)
+        if expr.joined:
+            candidates.append(expr)
+        if op.value == "+=":
+            grouped[name] = definitions[name]
 
-    # Follow simple local aliases in both directions. This also catches a provider prefix
-    # and suffix stored in unrelatedly named constants and assembled under a neutral name.
-    for parts in assemblies:
-        first, end, literals, refs = parts
+    # Check unassigned assemblies, including a call's argument or a returned array.
+    for i,t in enumerate(tokens):
+        if i and t.value == "+" and not t.quote and i+1 < n:
+            if i >= 2 and tokens[i-2].value == "+":
+                continue
+            end = i+2
+            while end+1 < n and tokens[end].value == "+":
+                end += 2
+            expr = literal_expression(tokens, i-1,end,pairs)
+            if expr:
+                candidates.append(expr)
+        if t.value == "[" and not t.quote and i in pairs:
+            close = pairs[i]
+            if close+2 < n and tokens[close+1].value == "." and tokens[close+2].value == "join":
+                expr = literal_expression(tokens,i,close+1,pairs)
+                if expr:
+                    candidates.append(expr)
+    for exprs in grouped.values():
+        if len(exprs) > 1:
+            candidates.append(Expression([p for e in exprs for p in e.parts], True))
+    work = 0
+    for expr in candidates:
         pieces = []
-        contains_object = False
-        for item in tokens[first:end]:
-            if not item.quote and item.value in ("{", ":"):
-                contains_object = True
-                break
-            if item.quote:
-                pos = 0
-                for match in INTERPOLATED.finditer(item.value):
-                    pieces.append(item.value[pos:match.start()])
-                    defs = by_name.get(match[1] or match[2], ())
-                    if len(defs) == 1 and len(defs[0][2]) == 1:
-                        pieces.append(defs[0][2][0].value)
-                    pos = match.end()
-                pieces.append(item.value[pos:])
+        for part in expr.parts:
+            if isinstance(part,str):
+                defs = definitions.get(part, ())
+                if len(defs) == 1:
+                    pieces.extend(p.value for p in defs[0].parts if isinstance(p,Token))
             else:
-                defs = by_name.get(item.value.lstrip("$"), ())
-                if len(defs) == 1 and len(defs[0][2]) == 1:
-                    pieces.append(defs[0][2][0].value)
-        if not contains_object and pieces:
-            size = sum(map(len, pieces))
-            work += size // 8
-            if size > max(4096, 2 * len(text)) or work > max(8192, 4 * len(text)):
-                raise ValueError(TOO_COMPLEX)
-            if suspicious("".join(pieces)):
-                jobs.append(parts)
-    # A return or call can assemble literals and local constants without assigning the
-    # result. Link each fragment back to its binding before marking the original source.
-    run = []
-
-    def examine_run():
-        nonlocal work
-        if len(run) > 1:
-            size = sum(len(value) for _, value, _ in run)
-            work += size // 8
-            if size > max(4096, 2 * len(text)) or work > max(8192, 6 * len(text)):
-                raise ValueError(TOO_COMPLEX)
-            if suspicious("".join(value for _, value, _ in run)):
-                for part, _, binding in run:
-                    if binding is None:
-                        hide(part.start, part.end)
-                    else:
-                        jobs.append(binding)
-        run.clear()
-
-    for item in tokens:
-        defs = by_name.get(item.value, ()) if not item.quote else ()
-        if item.quote:
-            run.append((item, item.value, None))
-        elif len(defs) == 1 and len(defs[0][2]) == 1:
-            run.append((item, defs[0][2][0].value, defs[0]))
-        elif item.value not in BREAK and item.value not in (",", "+", "."):
-            examine_run()
-    examine_run()
-    seen = set()
+                pos = 0
+                for ref in INTERPOLATED.finditer(part.value):
+                    pieces.append(part.value[pos:ref.start()])
+                    defs = definitions.get(ref[1] or ref[2], ())
+                    if len(defs) == 1:
+                        pieces.extend(p.value for p in defs[0].parts if isinstance(p,Token))
+                    pos = ref.end()
+                pieces.append(part.value[pos:])
+        size = sum(map(len,pieces))
+        work += size
+        if work > max(32768, 20*len(text)):
+            raise ValueError(TOO_COMPLEX)
+        if pieces and suspicious("".join(pieces)):
+            jobs.append(expr)
+    seen, expanded = set(), set()
     pending = deque(jobs)
     while pending:
-        first, end, literals, refs = pending.popleft()
-        if first in seen:
+        expr = pending.popleft()
+        if id(expr) in seen:
             continue
-        seen.add(first)
-        for item in literals:
-            hide(item.start, item.end)
-        if config and first < end and not tokens[first].quote:
-            item = tokens[first]
-            if (NAME.fullmatch(item.value) and item.value not in by_name
-                    and not item.value.startswith("$")):
-                hide(item.start, item.end)
-        for name in refs:
-            pending.extend(by_name.pop(name, ()))
-    return tokens
+        seen.add(id(expr))
+        for part in expr.parts:
+            if isinstance(part,str):
+                if part not in expanded:
+                    expanded.add(part)
+                    pending.extend(definitions.get(part, ()))
+            else:
+                # Shell and CI variable references contain no literal credential.
+                if not VARIABLE.fullmatch(part.value):
+                    hide(part.start,part.end)
+                for ref in INTERPOLATED.finditer(part.value):
+                    name = ref[1] or ref[2]
+                    if name not in expanded:
+                        expanded.add(name)
+                        pending.extend(definitions.get(name, ()))
+    return tokens, comments
+
+
+VARIABLE = re.compile(r"\$(?:\w+|\{[^{}]+\}|\{\{[^{}]+\}\})")

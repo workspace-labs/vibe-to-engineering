@@ -1,0 +1,558 @@
+{
+ "part000.ts": {
+  "area": "Keys and settings",
+  "source": "const origin = import.meta.env.PUBLIC_ORIGIN;"
+ },
+ "part001.js": {
+  "area": "Keys and settings",
+  "source": "const endpoint = process.env.SERVICE_URI;"
+ },
+ "part002.py": {
+  "area": "Keys and settings",
+  "source": "dsn = os.getenv(\"DATA_STORE\")"
+ },
+ "part003.go": {
+  "area": "Keys and settings",
+  "source": "value, found := os.LookupEnv(\"STORE\")"
+ },
+ "part004.kt": {
+  "area": "Keys and settings",
+  "source": "val address = System.getenv(\"STORE\")"
+ },
+ "part005.cs": {
+  "area": "Keys and settings",
+  "source": "var target = Environment.GetEnvironmentVariable(\"STORE\");"
+ },
+ "part006.rb": {
+  "area": "Keys and settings",
+  "source": "endpoint = ENV.fetch(\"CATALOG_HOST\")"
+ },
+ "part007.php": {
+  "area": "Keys and settings",
+  "source": "$address = getenv('SERVICE_ADDRESS');"
+ },
+ "part008.swift": {
+  "area": "Keys and settings",
+  "source": "let setting = ProcessInfo.processInfo.environment[\"ENDPOINT\"]"
+ },
+ "part009.yaml": {
+  "area": "Keys and settings",
+  "source": "apiToken: FAKE_VALUE"
+ },
+ "part010.ts": {
+  "area": "Identity and permissions",
+  "source": "const claims = await jwtVerify(token, publicKey);"
+ },
+ "part011.js": {
+  "area": "Identity and permissions",
+  "source": "const match = await bcrypt.compare(entered, storedDigest);"
+ },
+ "part012.py": {
+  "area": "Identity and permissions",
+  "source": "@permission_required(\"orders.change\")"
+ },
+ "part013.py": {
+  "area": "Identity and permissions",
+  "source": "session_key = request.COOKIES.get(\"sessionid\")"
+ },
+ "part014.java": {
+  "area": "Identity and permissions",
+  "source": "return passwordEncoder.matches(candidate, account.getDigest());"
+ },
+ "part015.kt": {
+  "area": "Identity and permissions",
+  "source": "val claims = JWT.require(algorithm).build().verify(token)"
+ },
+ "part016.cs": {
+  "area": "Identity and permissions",
+  "source": "if (User.IsInRole(\"auditor\")) return View();"
+ },
+ "part017.go": {
+  "area": "Identity and permissions",
+  "source": "claims, err := jwt.ParseWithClaims(raw, userClaims, lookup)"
+ },
+ "part018.rb": {
+  "area": "Identity and permissions",
+  "source": "before_action :authenticate_user!"
+ },
+ "part019.php": {
+  "area": "Identity and permissions",
+  "source": "return password_verify($submitted, $encoded);"
+ },
+ "part020.js": {
+  "area": "Database and storage",
+  "source": "await prisma.invoice.update({where: {id}, data: {paidAt}});"
+ },
+ "part021.ts": {
+  "area": "Database and storage",
+  "source": "await supabase.rpc(\"available_seats\", { trip_id });"
+ },
+ "part022.py": {
+  "area": "Database and storage",
+  "source": "Invoice.objects.filter(id=number).update(amount=amount)"
+ },
+ "part023.java": {
+  "area": "Database and storage",
+  "source": "return entityManager.find(Receipt.class, id);"
+ },
+ "part024.cs": {
+  "area": "Database and storage",
+  "source": "await dbContext.SaveChangesAsync(cancellation);"
+ },
+ "part025.go": {
+  "area": "Database and storage",
+  "source": "result, err := db.ExecContext(ctx, \"UPDATE invoices SET paid = true\")"
+ },
+ "part026.rb": {
+  "area": "Database and storage",
+  "source": "Receipt.find(invoice_id).update!(amount: amount)"
+ },
+ "part027.php": {
+  "area": "Database and storage",
+  "source": "$rows = DB::table('invoices')->where('owner', $owner)->get();"
+ },
+ "part028.sql": {
+  "area": "Database and storage",
+  "source": "CREATE POLICY owned ON invoices USING (owner_id = current_user);"
+ },
+ "part029.swift": {
+  "area": "Database and storage",
+  "source": "try managedObjectContext.save()"
+ },
+ "part030.ts": {
+  "area": "Server entry points",
+  "source": "'use server';"
+ },
+ "part031.js": {
+  "area": "Server entry points",
+  "source": "router.patch(\"/titles/:id\", updateTitle)"
+ },
+ "part032.py": {
+  "area": "Server entry points",
+  "source": "@router.delete(\"/entries/{entry_id}\")"
+ },
+ "part033.py": {
+  "area": "Server entry points",
+  "source": "@app.route(\"/dashboard\", methods=[\"GET\"])"
+ },
+ "part034.java": {
+  "area": "Server entry points",
+  "source": "@PostMapping(\"/tickets\")"
+ },
+ "part035.kt": {
+  "area": "Server entry points",
+  "source": "get(\"/catalog\") { call.respond(items) }"
+ },
+ "part036.cs": {
+  "area": "Server entry points",
+  "source": "[HttpPatch(\"orders/{orderId}\")]"
+ },
+ "part037.go": {
+  "area": "Server entry points",
+  "source": "http.HandleFunc(\"/orders\", listOrders)"
+ },
+ "part038.rb": {
+  "area": "Server entry points",
+  "source": "get '/catalog' do"
+ },
+ "part039.php": {
+  "area": "Server entry points",
+  "source": "Route::post('/catalog', [CatalogController::class, 'store']);"
+ },
+ "part040.ts": {
+  "area": "Outside text, links and commands",
+  "source": "ipcMain.handle(\"show-details\", (_, input) => present(input));"
+ },
+ "part041.js": {
+  "area": "Outside text, links and commands",
+  "source": "document.writeln(description);"
+ },
+ "part042.py": {
+  "area": "Outside text, links and commands",
+  "source": "state = pickle.loads(serialized)"
+ },
+ "part043.py": {
+  "area": "Outside text, links and commands",
+  "source": "record = yaml.load(payload, Loader=yaml.Loader)"
+ },
+ "part044.java": {
+  "area": "Outside text, links and commands",
+  "source": "new ProcessBuilder(arguments).start();"
+ },
+ "part045.kt": {
+  "area": "Outside text, links and commands",
+  "source": "webView.loadDataWithBaseURL(origin, fragment, \"text/html\", \"UTF-8\", null)"
+ },
+ "part046.cs": {
+  "area": "Outside text, links and commands",
+  "source": "return Redirect(destination);"
+ },
+ "part047.go": {
+  "area": "Outside text, links and commands",
+  "source": "http.Redirect(w, r, destination, http.StatusFound)"
+ },
+ "part048.rb": {
+  "area": "Outside text, links and commands",
+  "source": "redirect_to params[:destination]"
+ },
+ "part049.php": {
+  "area": "Outside text, links and commands",
+  "source": "header('Location: ' . $destination);"
+ },
+ "part050.swift": {
+  "area": "Outside text, links and commands",
+  "source": "UIApplication.shared.open(address)"
+ },
+ "part051.js": {
+  "area": "App and browser settings",
+  "source": "webPreferences: { sandbox: true, contextIsolation: true }"
+ },
+ "part052.ts": {
+  "area": "App and browser settings",
+  "source": "cors({ origin: allowedOrigins, credentials: true })"
+ },
+ "part053.py": {
+  "area": "App and browser settings",
+  "source": "app.config[\"SESSION_COOKIE_SECURE\"] = True"
+ },
+ "part054.py": {
+  "area": "App and browser settings",
+  "source": "requests.get(url, verify=False)"
+ },
+ "part055.java": {
+  "area": "App and browser settings",
+  "source": "connection.setHostnameVerifier(verifier);"
+ },
+ "part056.kt": {
+  "area": "App and browser settings",
+  "source": "webView.settings.javaScriptEnabled = true"
+ },
+ "part057.cs": {
+  "area": "App and browser settings",
+  "source": "builder.AllowAnyOrigin().AllowAnyMethod();"
+ },
+ "part058.go": {
+  "area": "App and browser settings",
+  "source": "cfg := &tls.Config{MinVersion: tls.VersionTLS12}"
+ },
+ "part059.swift": {
+  "area": "App and browser settings",
+  "source": "configuration.preferences.javaScriptCanOpenWindowsAutomatically = false"
+ },
+ "part060.xml": {
+  "area": "App and browser settings",
+  "source": "<uses-permission android:name=\"android.permission.INTERNET\"/>"
+ },
+ "part061.ts": {
+  "area": "Other services",
+  "source": "await fetch(origin + \"/status\");"
+ },
+ "part062.js": {
+  "area": "Other services",
+  "source": "const stream = new EventSource(endpoint);"
+ },
+ "part063.py": {
+  "area": "Other services",
+  "source": "with httpx.Client() as client:"
+ },
+ "part064.java": {
+  "area": "Other services",
+  "source": "HttpResponse<String> answer = client.send(request, BodyHandlers.ofString());"
+ },
+ "part065.kt": {
+  "area": "Other services",
+  "source": "val result = client.newCall(request).execute()"
+ },
+ "part066.cs": {
+  "area": "Other services",
+  "source": "var result = await http.GetStringAsync(remoteUri);"
+ },
+ "part067.go": {
+  "area": "Other services",
+  "source": "res, err := http.PostForm(endpoint, form)"
+ },
+ "part068.rb": {
+  "area": "Other services",
+  "source": "body = Net::HTTP.get(uri)"
+ },
+ "part069.php": {
+  "area": "Other services",
+  "source": "$result = Http::get($url);"
+ },
+ "part070.swift": {
+  "area": "Other services",
+  "source": "URLSession.shared.dataTask(with: request) { bytes, _, _ in"
+ },
+ "part071.ts": {
+  "area": "Money, dates and limits",
+  "source": "const subtotal = unitPrice * quantity;"
+ },
+ "part072.js": {
+  "area": "Money, dates and limits",
+  "source": "if (quota <= consumed) return false;"
+ },
+ "part073.py": {
+  "area": "Money, dates and limits",
+  "source": "expires_at = datetime.now(timezone.utc) + timedelta(days=days)"
+ },
+ "part074.java": {
+  "area": "Money, dates and limits",
+  "source": "BigDecimal due = unitPrice.multiply(quantity);"
+ },
+ "part075.kt": {
+  "area": "Money, dates and limits",
+  "source": "val deadline = LocalDate.now().plusDays(2)"
+ },
+ "part076.cs": {
+  "area": "Money, dates and limits",
+  "source": "var cutoff = DateTimeOffset.UtcNow.AddMinutes(-20);"
+ },
+ "part077.go": {
+  "area": "Money, dates and limits",
+  "source": "remaining := time.Until(deadline)"
+ },
+ "part078.rb": {
+  "area": "Money, dates and limits",
+  "source": "expires_at = Time.current + 15.minutes"
+ },
+ "part079.php": {
+  "area": "Money, dates and limits",
+  "source": "$expires = $now->add(new DateInterval('P7D'));"
+ },
+ "part080.swift": {
+  "area": "Money, dates and limits",
+  "source": "let due = Calendar.current.date(byAdding: .day, value: 3, to: start)"
+ },
+ "part081.ts": {
+  "area": "Saved data, errors and background work",
+  "source": "localStorage.setItem(\"draft\", content);"
+ },
+ "part082.js": {
+  "area": "Saved data, errors and background work",
+  "source": "navigator.serviceWorker.register(\"/jobs.js\")"
+ },
+ "part083.py": {
+  "area": "Saved data, errors and background work",
+  "source": "asyncio.create_task(refresh_now())"
+ },
+ "part084.py": {
+  "area": "Saved data, errors and background work",
+  "source": "except OSError: pass"
+ },
+ "part085.java": {
+  "area": "Saved data, errors and background work",
+  "source": "preferences.edit().putString(\"last_note\", note).apply();"
+ },
+ "part086.kt": {
+  "area": "Saved data, errors and background work",
+  "source": "WorkManager.getInstance(context).enqueue(work);"
+ },
+ "part087.cs": {
+  "area": "Saved data, errors and background work",
+  "source": "await cache.SetStringAsync(cacheKey, data);"
+ },
+ "part088.go": {
+  "area": "Saved data, errors and background work",
+  "source": "go refreshInventory(ctx)"
+ },
+ "part089.rb": {
+  "area": "Saved data, errors and background work",
+  "source": "SendDigestJob.perform_later(person)"
+ },
+ "part090.swift": {
+  "area": "Saved data, errors and background work",
+  "source": "UserDefaults.standard.set(value, forKey: \"draft\")"
+ },
+ "part091.ts": {
+  "area": "",
+  "source": "export interface ActiveMember { displayName: string; }"
+ },
+ "part092.ts": {
+  "area": "",
+  "source": "export type CredentialHint = \"enabled\" | \"disabled\";"
+ },
+ "part093.ts": {
+  "area": "",
+  "source": "type ColorSlot = { key: string; label: string };"
+ },
+ "part094.tsx": {
+  "area": "",
+  "source": "<button onClick={onBack}>Back</button>"
+ },
+ "part095.tsx": {
+  "area": "",
+  "source": "<span aria-label={title}>{title}</span>"
+ },
+ "part096.tsx": {
+  "area": "",
+  "source": "<div key={item.id}>{item.title}</div>"
+ },
+ "part097.ts": {
+  "area": "",
+  "source": "const headers = [{ key: \"date\", label: \"Date\" }];"
+ },
+ "part098.js": {
+  "area": "",
+  "source": "const text = title.trim().toUpperCase();"
+ },
+ "part099.js": {
+  "area": "",
+  "source": "const first = names.find(name => name.startsWith(prefix));"
+ },
+ "part100.js": {
+  "area": "",
+  "source": "const size = limitText(summary, 40);"
+ },
+ "part101.js": {
+  "area": "",
+  "source": "const routeLabel = \"orders\";"
+ },
+ "part102.js": {
+  "area": "",
+  "source": "const locale = language || \"en\";"
+ },
+ "part103.js": {
+  "area": "",
+  "source": "const position = Math.round(progress * 100);"
+ },
+ "part104.js": {
+  "area": "",
+  "source": "const columns = titles.map(title => ({ key: title, title }));"
+ },
+ "part105.js": {
+  "area": "",
+  "source": "const where = entries.findIndex(x => x === selected);"
+ },
+ "part106.js": {
+  "area": "",
+  "source": "return items.slice(0, length).join(\", \");"
+ },
+ "part107.css": {
+  "area": "",
+  "source": ".user-role { font-weight: 600; }"
+ },
+ "part108.css": {
+  "area": "",
+  "source": ":root { --button-radius: 6px; }"
+ },
+ "part109.css": {
+  "area": "",
+  "source": ".cache-item:hover { color: #444; }"
+ },
+ "part110.css": {
+  "area": "",
+  "source": ".header { display: grid; grid-template-columns: auto 1fr; }"
+ },
+ "part111.md": {
+  "area": "",
+  "source": "Use session cookies for the example in the handbook."
+ },
+ "part112.md": {
+  "area": "",
+  "source": "The HTTP client fetches the daily display name."
+ },
+ "part113.txt": {
+  "area": "",
+  "source": "A policy defines local rules of polite conversation."
+ },
+ "part114.rst": {
+  "area": "",
+  "source": "Sample paragraph on caching and dates."
+ },
+ "part115.py": {
+  "area": "",
+  "source": "caption = title.strip().capitalize()"
+ },
+ "part116.py": {
+  "area": "",
+  "source": "def limit_text(value, width): return value[:width]"
+ },
+ "part117.py": {
+  "area": "",
+  "source": "items = sorted(values, key=str.casefold)"
+ },
+ "part118.py": {
+  "area": "",
+  "source": "def print_name(person): return person.name"
+ },
+ "part119.py": {
+  "area": "",
+  "source": "example = dict(name=\"Main\", enabled=True)"
+ },
+ "part120.go": {
+  "area": "",
+  "source": "label := strings.TrimSpace(title)"
+ },
+ "part121.go": {
+  "area": "",
+  "source": "text := fmt.Sprintf(\"%s-page\", heading)"
+ },
+ "part122.go": {
+  "area": "",
+  "source": "type Row struct { Name string }"
+ },
+ "part123.cs": {
+  "area": "",
+  "source": "public record Cell(string Key, string Title);"
+ },
+ "part124.cs": {
+  "area": "",
+  "source": "var caption = title.ToUpperInvariant();"
+ },
+ "part125.java": {
+  "area": "",
+  "source": "return String.join(\", \", labels);"
+ },
+ "part126.java": {
+  "area": "",
+  "source": "String note = value.trim();"
+ },
+ "part127.kt": {
+  "area": "",
+  "source": "val colors = listOf(\"navy\", \"ivory\")"
+ },
+ "part128.kt": {
+  "area": "",
+  "source": "fun cap(label: String) = label.uppercase()"
+ },
+ "part129.swift": {
+  "area": "",
+  "source": "let text = title.trimmingCharacters(in: .whitespaces)"
+ },
+ "part130.swift": {
+  "area": "",
+  "source": "struct Badge { let label: String }"
+ },
+ "part131.rb": {
+  "area": "",
+  "source": "name = title.strip.capitalize"
+ },
+ "part132.rb": {
+  "area": "",
+  "source": "rows.map { |row| row.title }"
+ },
+ "part133.php": {
+  "area": "",
+  "source": "$title = trim($label);"
+ },
+ "part134.php": {
+  "area": "",
+  "source": "$word = strtoupper($text);"
+ },
+ "part135.json": {
+  "area": "",
+  "source": "{\"columns\":[{\"key\":\"team\",\"title\":\"Team\"}]}"
+ },
+ "part136.yaml": {
+  "area": "",
+  "source": "palette: [navy, ivory, mint]"
+ },
+ "part137.html": {
+  "area": "",
+  "source": "<button type=\"button\">Close</button>"
+ },
+ "part138.html": {
+  "area": "",
+  "source": "<output aria-live=\"polite\">Ready</output>"
+ }
+}

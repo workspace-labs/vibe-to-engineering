@@ -4,11 +4,13 @@ import binascii
 import math
 import os
 import re
+from bisect import bisect_right
 from collections import Counter
 from urllib.parse import unquote
 
-from source_mask_expr import TOO_COMPLEX, bindings
-from source_mask_formats import config_values, direct_values, markup_values, sql_values
+from source_mask_expr import bindings
+from source_mask_context import addresses, calls_and_comparisons, opaque_contexts
+from source_mask_formats import config_values, direct_values, markup_values, permission_literals, repeated_config, sql_values
 from source_mask_shapes import SHAPES
 
 HIDDEN = "<hidden value>"
@@ -17,7 +19,6 @@ PROVIDER = re.compile(r"\b(?:ASIA[A-Z0-9]{16}|glpat-[\w-]{12,}|npm_[A-Za-z0-9]{2
                       r"(?:sb_(?:secret|publishable)_|supabase_(?:secret|anon)_|pypi-|"
                       r"sk_(?:proj|ant)_|dop_v1_|dapi|gsk_|re_[A-Za-z0-9]+_|whsec_)[\w-]{8,})")
 BEARER = re.compile(r"(?i)\b(?:bearer|basic)[ \t]+([A-Za-z0-9._+/=-]{6,})")
-URL_PASSWORD = re.compile(r"""(?<![a-zA-Z0-9+.-])[a-zA-Z][a-zA-Z0-9+.-]*://[^:/@\s"'<>]*:([^/@\s"'<>]+)@""")
 PEM_START = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
 PEM_END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
 ATOM = re.compile(r"[A-Za-z0-9_+/=-]{16,}")
@@ -84,7 +85,11 @@ MIXED = tuple(re.compile(kind) for kind in ("[A-Z]", "[a-z]", "[0-9]", "[^a-zA-Z
 
 
 def mask_source(text, path=""):
-    """Return display text. Mark every covered physical line, retaining its original terminator."""
+    return mask_source_with_lines(text,path)[0]
+
+
+def mask_source_with_lines(text, path=""):
+    """Return masked text and the source-line numbers where a possible credential was detected."""
     path = os.fsdecode(path).lower()
     lockfile = os.path.basename(path).endswith((".lock", "lock.json", "lock.yaml"))
     spans = []
@@ -109,24 +114,28 @@ def mask_source(text, path=""):
     for shape in SHAPES[1:] + (PROVIDER,):
         for match in shape.finditer(text):
             hide(match.start(), extension.match(text, match.end()).end())
-    for pattern in (URL_PASSWORD, BEARER):
-        for match in pattern.finditer(text):
-            hide(*match.span(1))
+    for match in BEARER.finditer(text):
+        hide(*match.span(1))
+    tokens, comments = bindings(text, path, suspicious, hide)
+    addresses(text,opaque,hide)
+    calls_and_comparisons(tokens,recognized,hide)
+    opaque_contexts(text,path,tokens,comments,opaque,hide)
     direct_values(text, hide)
-    config_values(text, path, hide)
+    config_values(text, path, hide, comments)
     markup_values(text, hide)
-    tokens = bindings(text, path, suspicious, hide)
     sql_values(text, tokens, hide)
 
     # Check random-looking quoted values (also comments/standalone encoded words), preserving
     # specific public formats. Raw provider matches still win inside every exempt context.
+    covered = sorted(a for a,_ in spans)
     for token in tokens:
         if not token.quote:
             continue
         value = token.value
         if decoded_key(value):
             hide(token.start, token.end)
-        elif opaque(value) and not (lockfile and HASH.fullmatch(value)):
+        elif (bisect_right(covered,token.end-1) == bisect_right(covered,token.start-1)
+              and opaque(value) and not (lockfile and HASH.fullmatch(value))):
             if not re.search(r"/[\w.-]+\.[a-zA-Z]+$", value):
                 hide(token.start, token.end)
     for match in ATOM.finditer(text):
@@ -136,23 +145,53 @@ def mask_source(text, path=""):
         if decoded_key(value) or (comment and opaque(value)):
             hide(*match.span())
     if not spans:
-        return text
-    # A comment or another expression can repeat the very same bytes. Reuse exact
-    # matched literals across this file. Bound the work before attempting each scan.
-    if sum(b - a for a, b in spans) > max(8192, 16 * len(text)):
-        raise ValueError(TOO_COMPLEX)
-    values = {text[a:b] for a, b in spans if b - a >= 4}
-    if len(values) * len(text) > 40000000:
-        raise ValueError(TOO_COMPLEX)
-    for value in values:
-        at = text.find(value)
-        while at >= 0:
-            spans.append((at, at + len(value)))
-            at = text.find(value, at + len(value))
-            if len(spans) > 300000:
-                raise ValueError(TOO_COMPLEX)
+        return text, ()
+    protected = set(permission_literals(text)) if path.endswith((".yaml",".yml")) else set()
+    code_names = path.endswith((".js", ".jsx", ".ts", ".tsx", ".py", ".rb", ".go", ".cs", ".java",
+                                ".kt", ".swift", ".rs", ".php", ".c", ".cpp", ".h", ".sql"))
+    names = set()
+    for i, token in enumerate(tokens):
+        if token.quote or not token.value.isidentifier():
+            continue
+        prev = tokens[i-1].value if i else ""
+        nxt = tokens[i+1].value if i+1 < len(tokens) else ""
+        if (prev in (".","->","class","def","function","type","struct","const","let","var")
+                or nxt in ("=",":=","(") or nxt == ":" and prev in ("{",",")):
+            names.add(token.value)
+    for i,t in enumerate(tokens):
+        if code_names and not t.quote and t.value in names:
+            protected.add((t.start,t.end))
+        if not t.quote or i+1 >= len(tokens):
+            continue
+        prev = tokens[i-1].value if i else ""
+        following = tokens[i+1].value
+        if (following in (":","=>") and prev in ("{",",") or following == "]" and prev == "["
+                and i >= 2 and tokens[i-2].value.isidentifier()):
+            protected.add((t.start,t.end))
+    guard = sorted(protected)
+    def is_value(span):
+        pos = bisect_right(guard,(span[0],len(text)+1))-1
+        return pos < 0 or guard[pos][1] < span[1]
+    spans = [span for span in spans if is_value(span)]
+    if not spans:
+        return text, ()
+    # Index exact values once. A second occurrence qualifies only in another literal or
+    # as a complete comment word. An identifier sharing part of a value always survives.
+    newlines = [m.end() for m in re.finditer(r"\r\n|\r|\n", text)]
+    key_lines = {bisect_right(newlines, start)+1 for start, _ in spans}
+    values = {text[a:b] for a,b in spans if 4 <= b-a <= 4096}
+    repeated_config(text,path,values,hide)
+    for t in tokens:
+        if t.quote and t.value in values and is_value((t.start,t.end)):
+            hide(t.start,t.end)
+    for start,end in comments:
+        for word in re.finditer(r"[\w./+-]+",text[start:end]):
+            if word[0] in values:
+                hide(start+word.start(),start+word.end())
     merged = []
     for start, end in sorted(spans):
+        if not is_value((start,end)):
+            continue
         if merged and start < merged[-1][1]:
             merged[-1][1] = max(merged[-1][1], end)
         else:
@@ -162,4 +201,4 @@ def mask_source(text, path=""):
         out.extend((text[at:start], re.sub(r"[^\r\n]+", HIDDEN, text[start:end])))
         at = end
     out.append(text[at:])
-    return "".join(out)
+    return "".join(out),tuple(sorted(key_lines))

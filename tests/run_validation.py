@@ -34,6 +34,8 @@ PORTABLE = (
     "test_plan_trees.PlanTrees", "test_migration_measure.MigrationMeasure", "test_migration_evidence.EvidenceLedger",
     "test_plan_access.PlanAccess", "test_plan_lines.PlanLines", "test_plan_measure.PlanProtection",
     "test_important_files", "test_plan_important.PlanImportant", "test_read_source.ReaderOutput", "test_source_mask",
+    "test_important_signal_priority", "test_readable_project", "test_mask_fix1.MaskFix", "test_mask_fix1.AdditionalMaskControls", "test_mask_fix1_work",
+    "test_read_source_fix1.ReaderLimits", "test_plan_print_fix1",
     "test_final_fingerprint.FinalFingerprint", "test_secret_folder_links.FolderCoverage",
 )
 

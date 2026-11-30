@@ -1,77 +1,123 @@
 """Source syntax where the sensitive field and its literal need not be adjacent."""
 import re
 
-from source_mask_expr import TOO_COMPLEX, sensitive
+from source_mask_expr import TOO_COMPLEX, VARIABLE, sensitive
 
 YAML = re.compile(r"""(?m)^([ \t]*)(?:-[ \t]+)?["']?([\w.-]+)["']?[ \t]*:[ \t]*([^\r\n]*)""")
 TAG = re.compile(r"""<([\w:.-]+)\b([^<>]{0,2048})>""")
-ATTR = re.compile(r"""\b(name|id|property|value|content)\s*=\s*(["'])(.*?)\2""", re.I | re.S)
+ATTR = re.compile(r"""\b(name|id|property|type|value|content)\s*=\s*(?:(["'])(.*?)\2|([^\s"'<>/=]+))""", re.I | re.S)
 SQL_VALUE = re.compile(r"""(?i)\b(?:password|identified\s+by|token|secret)\s+(?:=\s*)?(['"])((?:\\.|(?!\1)[^\\\r\n])*)\1""")
 LINE_TAIL = re.compile(r"[^\r\n]*")
 SHELL_CONT = re.compile(r"\r?\n[^\s;#]+")
-BARE = re.compile(r"""(?im)(?:^|[\s#/*?&;<])([\w.$-]+)\s*(?:=|:)\s*([^\s"'\x60\[\]{}(),;<>]+)""")
 
 
-def config_values(text, path, hide):
-    # Unquoted scalar data and comments have no language-level identifier lookup.
-    config = path.endswith((".yaml", ".yml", ".ini", ".cfg", ".conf", ".properties", ".sh", ".zsh", ".bash"))
+def config_values(text, path, hide, comments):
+    """Only treat bare words as values in configuration, comments, commands or connection strings."""
+    config = (path.endswith((".yaml", ".yml", ".ini", ".cfg", ".conf", ".properties", ".sh", ".bash",
+                             ".zsh", ".bat", ".cmd", ".mk", "/makefile", "/dockerfile"))
+              or "makefile" in path.rsplit("/",1)[-1] or "dockerfile" in path.rsplit("/",1)[-1]
+              or text.startswith("#!"))
     prose = path.endswith((".txt", ".md", ".rst"))
-    covered_to = 0
-    for found in BARE.finditer(text):
-        if found.start(2) < covered_to:
+    yaml = path.endswith((".yml",".yaml"))
+    ci = {"true","false","null","inherit"}
+    index = 0
+    for m in ASSIGN.finditer(text):
+        name, value = m.groups()
+        if not sensitive(name) or value.startswith(("$","process.env.","os.environ","ENV.")):
             continue
-        name, value = found.groups()
-        if not sensitive(name) or value.startswith(("$", "process.env.", "os.environ", "ENV.")):
+        while index < len(comments) and comments[index][1] <= m.start(1):
+            index += 1
+        in_comment = index < len(comments) and comments[index][0] <= m.start(1) < comments[index][1]
+        prefix = text[max(0,m.start(1)-32):m.start(1)]
+        is_shell = COMMAND_START.search(prefix)
+        prose_field = prose and not re.search(r"\b(?:const|var|let|return|export)\s+$",prefix)
+        if (not (config or in_comment or prose_field or is_shell) or
+                value.lower() in ci or value in ("|", "|-", ">", ">-", "-") or
+                value.lower() in ("basic","bearer") and name.lower()=="authorization"):
             continue
-        if value.lower() in ("bearer", "basic") and name.lower() == "authorization":
-            continue
-        nearby = text[max(0, found.start() - 6):found.start(1)].lstrip()
-        in_comment = nearby.rstrip().endswith(("#", "/*", "//", "*", "--"))
-        if (config or prose or in_comment or value.isdigit()) and not nearby.endswith(("&", "?")):
-            start, end = found.span(2)
-            if prose:
-                end = LINE_TAIL.match(text, end).end()
-            if config:
-                while end and text[end-1] == "\\":
-                    cont = SHELL_CONT.match(text, end)
-                    if not cont:
-                        break
-                    end = cont.end()
-            hide(start, end)
-            covered_to = end
-    if not path.endswith((".yaml", ".yml")):
-        return
-    lines = text.splitlines(keepends=True)
-    offset = 0
-    parent = None
-    for line in lines:
-        indent = len(line) - len(line.lstrip(" \t"))
-        stripped = line.strip()
-        if parent is not None and stripped:
-            if indent > parent:
-                hide(offset + indent, offset + len(line.rstrip("\r\n")))
+        start, end = m.span(2)
+        if yaml:
+            continue  # below, including lists, pairs and multiline scalar values
+        if prose and not in_comment:
+            end = LINE_TAIL.match(text,end).end()
+        if config:
+            while end and text[end-1] == "\\":
+                cont = SHELL_CONT.match(text, end)
+                if not cont:
+                    break
+                end = cont.end()
+        hide(start, end)
+    for m in CLI_VALUE.finditer(text):
+        if sensitive(m[1]):
+            hide(*m.span(3))
+    for m in BASIC_CLI.finditer(text):
+        hide(*m.span(1))
+    for m in ENV_SPACE.finditer(text):
+        if sensitive(m[1]) and not m[3].startswith("$"):
+            hide(*m.span(3))
+    if yaml:
+        yaml_values(text, hide)
+
+
+ASSIGN = re.compile(r"""(?im)(?<![\w.$-])([\w.$-]+)[ \t]*[?:]?[=:][ \t]*([^\s"'\x60\[\]{}(),;<>]+)""")
+COMMAND_START = re.compile(r"(?:^|\s)(?:export|set|env|arg)\s+['\"]?$", re.I)
+CLI_VALUE = re.compile(r"""(?:^|\s)--([a-z][\w-]*)(?:=|[ \t]+)(["']?)([^\s"';]+)\2""", re.I)
+BASIC_CLI = re.compile(r"""(?:^|\s)(?:-u|--user)(?:=|[ \t]+)["']?[^:\s"']+:([^'"\s;]+)""")
+ENV_SPACE = re.compile(r"""(?im)^[ \t]*(?:ENV|ARG)[ \t]+([\w-]+)[ \t]+(["']?)([^\s"']+)\2""")
+PAIR = re.compile(r"""(?:-\s*)?name\s*:\s*['"]?([\w.-]+)['"]?\s*$""", re.I)
+ITEM = re.compile(r"[-]\s+(.+)$")
+
+
+def yaml_values(text, hide):
+    offset, parent, pair_name = 0, None, False
+    for line in text.splitlines(keepends=True):
+        body = line.rstrip("\r\n")
+        bare = body.lstrip(" \t")
+        indent = len(body) - len(bare)
+        value = None
+        item = ITEM.fullmatch(bare)
+        field = YAML.match(body)
+        if parent is not None and bare and not bare.startswith("#"):
+            if (item and indent >= parent) or (indent > parent and not field):
+                value = item[1] if item else bare
             else:
                 parent = None
-        found = YAML.match(line)
-        if found and sensitive(found[2]):
-            value = found[3].strip()
-            if not value or value[0] in "|>" or value.startswith("#"):
-                parent = indent
-            elif value[0] not in "'\"":
-                parent = indent
-                hide(offset + found.start(3), offset + found.end(3))
+        if field:
+            name, rhs = field[2], field[3].strip()
+            # A key holding a mapping of settings supplies no scalar by itself.
+            if sensitive(name) or name == "value" and pair_name:
+                if not rhs or rhs[0] in "|>" or rhs.startswith("#"):
+                    parent = indent
+                elif rhs.lower() not in ("true","false","inherit","null") and not rhs.startswith("$"):
+                    value = rhs
+                    parent = indent if rhs[0] not in "'\"" else None
+            paired = PAIR.fullmatch(bare)
+            pair_name = bool(paired and sensitive(paired[1]))
+        if value and not value.startswith("$"):
+            start = offset + body.rfind(value)
+            if len(value)>=2 and value[0] in "'\"" and value[-1]==value[0]:
+                hide(start+1,start+len(value)-1)
+            else:
+                hide(start,start+len(value))
         offset += len(line)
 
 
+PLIST = re.compile(r"<key>\s*([^<>]{1,200}?)\s*</key>\s*<string>([^<>]*)</string>",re.I)
+
+
 def markup_values(text, hide):
+    for pair in PLIST.finditer(text):
+        if sensitive(pair[1]):
+            hide(*pair.span(2))
     for tag in TAG.finditer(text):
         name, attrs = tag.groups()
         fields = list(ATTR.finditer(attrs))
-        named = any(m[1].lower() in ("name", "id", "property") and sensitive(m[3]) for m in fields)
+        named = any(m[1].lower() in ("name", "id", "property", "type") and sensitive(m[3] or m[4] or "") for m in fields)
         if named:
             for field in fields:
                 if field[1].lower() in ("content", "value"):
-                    hide(tag.start(2) + field.start(3), tag.start(2) + field.end(3))
+                    group = 3 if field[2] else 4
+                    hide(tag.start(2) + field.start(group), tag.start(2) + field.end(group))
         if sensitive(name) or (named and name.lower() in ("string", "property", "entry")):
             if text.startswith("<![CDATA[", tag.end()):
                 start = tag.end() + 9
@@ -168,7 +214,44 @@ def direct_values(text, hide):
         work += pos - start
         if work > max(len(text) * 3, 4096):
             raise ValueError(TOO_COMPLEX)
-        hide(start, min(pos, len(text)))
+        if not VARIABLE.fullmatch(text[start:pos]):
+            hide(start, min(pos, len(text)))
     for field in QUERY_FIELD.finditer(text):
         if sensitive(field[1]):
             hide(*field.span(2))
+
+
+def permission_literals(text):
+    """Locations of fixed grant vocabulary under a YAML permissions mapping."""
+    spans = []
+    parent = None
+    pos = 0
+    for line in text.splitlines(keepends=True):
+        body = line.rstrip("\r\n")
+        bare = body.lstrip()
+        indent = len(body)-len(bare)
+        if bare and parent is not None and indent <= parent:
+            parent = None
+        m = YAML.match(body)
+        if m and (parent is not None or m[2] == "permissions"):
+            if m[2] == "permissions":
+                parent = indent
+            for word in re.finditer(r"""(?<=:)[ \t]*["']?(read|write|none|read-all|write-all)\b""",body,re.I):
+                spans.append((pos+word.start(1),pos+word.end(1)))
+        pos += len(line)
+    return spans
+
+
+def repeated_config(text,path,values,hide):
+    """Index complete scalar values once, excluding keys and partial words."""
+    if not path.endswith((".yaml",".yml",".cfg",".conf",".ini",".properties",".toml",".mk")):
+        return
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        m = SCALAR.match(line)
+        if m and m[1] in values:
+            hide(offset+m.start(1),offset+m.end(1))
+        offset += len(line)
+
+
+SCALAR = re.compile(r"""[ \t]*(?:(?:[-][ \t]+)?[\w.-]+[ \t]*[:=][ \t]*|[-][ \t]+)([^"'#;\s][^#;\r\n]*?)[ \t]*(?:[#;]|$)""")

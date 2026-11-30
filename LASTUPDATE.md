@@ -1,5 +1,11 @@
 # Latest update — 2026-11-30
 
+## Source reading and important files, Round 2 Fix 1
+
+The **0.8.0-dev** reader preserves ordinary names while masking additional credential forms. It can show several files together and search 5,000 readable files. The inspection list puts evidence from code ahead of names and ordinary settings. The plan generator, reader, list and publisher now agree on ordinary hard-linked ignore rules.
+
+All 340 portable tests passed on both requested Python versions. Thirty synthetic source files retained all 3,498 lines. The 305-file sample's coverage table occupied 31 portrait A4 pages in a grayscale layout check. Chrome printing of this revision remains for independent review. [Fix 1 validation](TEST-EVIDENCE.md)
+
 ## Source reading and important files, Round 2
 
 Before plan approval, the new reader masks recognized values before it shows lines or searches. The plan and the no-migration report now account for important files, including unread ones, and record security or behavior problems separately. Reprints of a new plan use the adjacent generated file list. Unmarked plans retain their existing workflow.

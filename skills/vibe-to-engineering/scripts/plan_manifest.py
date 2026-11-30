@@ -14,7 +14,7 @@ def check_for_print(html, document, current):
     if not current:
         if os.path.lexists(manifest):
             raise ValueError("a plan with a generated coverage record needs its current form marker")
-        return
+        return document
     # Late import: the map publisher also uses the renderer for its own standalone document.
     from render_map import project_file
     try:
@@ -32,3 +32,5 @@ def check_for_print(html, document, current):
     except (OSError, UnicodeError, ValueError):
         raise ValueError("missing or invalid generated important-files record beside the plan") from None
     check_important_form(document, rows)
+    from plan_print import print_citations
+    return print_citations(document)

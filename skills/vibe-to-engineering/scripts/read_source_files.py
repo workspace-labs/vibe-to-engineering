@@ -10,7 +10,7 @@ from migration_measure import NON_TEXT_CONTROL
 from plan_changes import PlanError, path_key
 from plan_file_reader import identity
 from plan_measure import admit_project, index_protection, is_secret, secret_identities
-from source_mask import mask_source
+from source_mask import mask_source, mask_source_with_lines
 from treeview import display_path
 
 MAX_FILE_BYTES = 256 * 1024
@@ -123,35 +123,41 @@ class SourceFiles:
         return "outside the saved inventory"
 
     def read(self, path):
+        text, reason, _ = self.read_with_lines(path)
+        return text, reason
+
+    def read_with_lines(self, path):
+        """Return one masked read, its refusal, and source-matcher evidence (line numbers only)."""
         if path not in self.saved:
-            return None, self.unlisted(self.label(path))
+            return None, self.unlisted(self.label(path)), ()
         with self.reader.measuring(path):
             if path not in self.reader.files:
                 raise PlanError("inventory changed after admission")
             info = self.reader.remember(path)
             if is_secret(path) or identity(info) in self.protected:
-                return None, "protected file or alias"
+                return None, "protected file or alias", ()
             if stat.S_ISLNK(info.st_mode):
-                return None, "symbolic link"
+                return None, "symbolic link", ()
             if not stat.S_ISREG(info.st_mode):
-                return None, "not a regular file"
+                return None, "not a regular file", ()
             if info.st_nlink != 1:
-                return None, "file has another physical name"
+                return None, "file has another physical name", ()
             if info.st_size and path_key(path) in self.indexed:
-                return None, "protected index object"
+                return None, "protected index object", ()
             if info.st_size > MAX_FILE_BYTES:
-                return None, "file exceeds %d bytes" % MAX_FILE_BYTES
+                return None, "file exceeds %d bytes" % MAX_FILE_BYTES, ()
             data = self.reader.read(path, limit=MAX_FILE_BYTES)
         text, reason = decode(data)
         if reason:
-            return None, reason
+            return None, reason, ()
         try:
-            masked = public_text(mask_source(text, path), self.names)
+            masked, possible = mask_source_with_lines(text, path)
+            masked = public_text(masked, self.names)
             if masked.count("\n") != text.count("\n"):
-                return None, "masking changed the physical line count"
-            return masked, None
+                return None, "masking changed the physical line count", ()
+            return masked, None, possible
         except ValueError:
-            return None, "masking or name-map limit reached"
+            return None, "masking or name-map limit reached", ()
 
     def verify(self):
         self.reader.verify(self.saved | self.private_paths |
@@ -160,7 +166,7 @@ class SourceFiles:
 
 def open_sources(project, names=None, extra=()):
     require_source_project(project)
-    reader = admit_project(project, names, extra, refuse_linked_rules=True)
+    reader = admit_project(project, names, extra)
     tracked = checkpoint.is_git_project(project)
     # Ask about the admitted leaves, avoiding any Git traversal of state and
     # nested repositories (even their .gitignore files may be private).

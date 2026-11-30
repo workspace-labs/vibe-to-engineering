@@ -21,9 +21,9 @@ class Saved:
     def label(self, path):
         return display_path(path, self.names)
 
-    def read(self, path):
+    def read_with_lines(self, path):
         entry = self.entries[path.decode()]
-        return (None, "binary file") if entry is None else (entry, None)
+        return (None, "binary file", ()) if entry is None else (entry, None, ())
 
     def verify(self):
         self.verified = True
@@ -70,9 +70,9 @@ class ImportantFiles(unittest.TestCase):
         names = NameMap({"Form.ts": "private-widget"})
         rows = important_files.important_rows(Saved(entries, names))
         self.assertEqual([r["path"] for r in rows],
-                         ["login.py", "long/private-widget", "rules/v1.py", "rules/v2.py",
+                         ["long/private-widget", "rules/v1.py", "rules/v2.py", "login.py",
                           "Missing", "tests/rules.test.py"])
-        self.assertEqual(rows[1]["reason"], "incoming request handler (line 2); outgoing service request (line 3)")
+        self.assertEqual(rows[0]["reason"], "incoming request handler (line 2); outgoing service request (line 3)")
         self.assertEqual(rows[-2]["lines"], None)
         self.assertTrue(rows[-1]["lower"])
         self.assertEqual(rows, important_files.important_rows(Saved(dict(reversed(list(entries.items()))), names)))

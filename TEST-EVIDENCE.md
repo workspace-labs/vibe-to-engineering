@@ -1,5 +1,13 @@
 # Skill validation evidence
 
+## Source reading and important files, Round 2 Fix 1 — 2026-11-30
+
+- Apple Python 3.9.6 and Homebrew Python 3.12.14 each passed **340/340 portable tests** on macOS arm64, with 44 required groups and zero errors or skips. Both passed 322/322 on the reviewed base. All 20 governed wording fingerprints matched.
+- Native discovery found 718 methods. Of 684 selected, **679 passed and five print tests failed**, with zero errors or skips. The failures concern confidential printing, the hard-linked-rule reprint, the landscape plan and two Migration Map prints. The public Chrome errors reported exit -6. Four omitted methods require the prepared reader bundle. The other 30 exercise active substitution, callback, redirection or browser-boundary scenarios. Windows, Ubuntu and physical printing remain untested in this build.
+- All 113 corrective hiding cases and all 78 corrective readable snippets met their hand-written expectations. The 103 primary real-reader cases and extended 113-case real-reader test cover selections, both kinds of search, context and public labels. Thirty ordinary synthetic modules totaling 3,498 physical lines changed from 883 masking labels on the base to zero. A neutral short word, a CSV column and the other documented boundaries can still display a credential.
+- The first important-file bank found all 116 expected areas and listed one of 50 harmless controls, a comments-only SQL file included by name. The second bank found all 91 expected areas and listed zero of 48 harmless controls. The program acknowledged unreadable files and validated the list at publication. The source reader searched all 430 ordinary-size files and all 5,000 small files in separate synthetic runs.
+- Thirty-two 256,000-byte inputs exercised the masking work limits. On both interpreters 18 were read and 14 were refused within the limits. Ordinary 150,000-byte column definitions, 66,000 bytes of nested functions, and two 256 KiB fixtures with thousands of distinct values were read. The 305-file sample occupied 31 portrait coverage pages in a grayscale A4 layout check, down from 61. All rows appeared once and headers repeated on every coverage page. The small sample retained both cited paths and its outside-problems statement.
+
 ## Source reading and important files, Round 2 — 2026-11-30
 
 - The accepted starting commit passed 302 portable tests on Apple Python. On macOS arm64 the candidate passed **322/322 portable tests** in each of Apple Python 3.9.6 and Homebrew Python 3.12.14. All 37 required groups were present, with zero skips, errors or failures. All 20 governed wording fingerprints matched.

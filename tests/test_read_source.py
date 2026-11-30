@@ -225,16 +225,18 @@ class ReaderFiles(unittest.TestCase):
             else:
                 self.assertIn("private-1/app.js:2",proc.stdout)
                 self.assertIn("<hidden value>", proc.stdout)
-        self.write("hundreds.txt", (b"match\n"*150))
+        self.write("hundreds.txt", (b"match\n"*450))
         self.write("size.txt", b"x"*(files.MAX_FILE_BYTES+1))
         self.write("binary", b"\x00")
         self.write("latin", b"\xff")
         self.write("control", b"abc\x0cdef")
         self.write("wide", b"."*1700)
-        self.assertIn("30 requested lines omitted, starting at 121",self.cli("show","hundreds.txt").stdout)
+        shown = self.cli("show","hundreds.txt").stdout
+        self.assertIn("52 source lines and 0 file notices omitted from hundreds.txt:399 through hundreds.txt:450",shown)
+        self.assertEqual(len(shown.splitlines()), 400)
         search = self.cli("search","match","--glob","*.txt")
-        self.assertIn("30 matching/context lines omitted",search.stdout)
-        self.assertIn("from hundreds.txt:121 through hundreds.txt:150",search.stdout)
+        self.assertIn("53 matching/context lines omitted",search.stdout)
+        self.assertIn("from hundreds.txt:398 through size.txt (file notice)",search.stdout)
         self.assertIn("900 masked-text characters omitted",self.cli("show","wide").stdout)
         self.assertIn(r"\x0c",self.cli("show","control").stdout)
         for path, expected in (("binary","binary"),("latin","undecodable"),("size.txt","exceeds")):
@@ -245,7 +247,8 @@ class ReaderFiles(unittest.TestCase):
         for n in range(130):
             self.write("only/%03d.txt" % n, b"here")
         result = self.cli("search","here","--folder","only","--glob","*.txt")
-        self.assertIn("2 selected files unsearched from only/128.txt through only/129.txt",result.stdout)
+        self.assertIn("130 saved files selected; 130 searched",result.stdout)
+        self.assertIn("only/129.txt:1  here",result.stdout)
         for raw in ("[a&&b]", "([A-Z]+)+", "x{123456}"):
             proc = self.cli("search", raw, "--regex")
             self.assertEqual(proc.returncode, 1)
