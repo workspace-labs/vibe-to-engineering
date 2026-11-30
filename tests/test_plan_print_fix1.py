@@ -78,6 +78,22 @@ class PlanPrintFix1(unittest.TestCase):
         self.assertIn('tr { break-inside: avoid; }', css)
         self.assertIn('thead { display: table-header-group; }', css)
 
+    def test_reading_table_width_and_word_wrapping(self):
+        css = self.page.split('<style>')[1].split('</style>')[0]
+        rules = {}
+        for selectors, body in re.findall(r'([^{}]+)\{([^{}]*)\}', re.sub(r'/\*.*?\*/', '', css, flags=re.S)):
+            for selector in selectors.strip().split(','):
+                rules.setdefault(selector.strip(), {}).update(
+                    (key.strip(), value.strip()) for key, value in re.findall(r'([\w-]+)\s*:\s*([^;]+);', body))
+        for section in ('important-files', 'outside-structure'):
+            for kind in ('td', 'th'):
+                self.assertEqual(rules.get('#%s %s' % (section, kind), {}).get('overflow-wrap'), 'normal')
+        for selector in ('#important-files td:first-child', '#important-files td:nth-child(4)',
+                         '#outside-structure td:nth-child(3)'):
+            self.assertEqual(rules[selector]['overflow-wrap'], 'anywhere')
+        # Leave space for "permissions" at the existing type size and cell padding on portrait A4.
+        self.assertGreaterEqual(int(rules['#important-files th:nth-child(2)']['width'].rstrip('%')), 15)
+
     def test_print_copy_keeps_each_cited_range_together_and_prepared_html_identical(self):
         with tempfile.TemporaryDirectory() as root:
             project = Path(root).resolve()

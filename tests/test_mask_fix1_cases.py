@@ -81,7 +81,6 @@ def positives():
         ("setter-php","x.php","$account->setApiKey('{|@V|}');"),
         ("setter-snake","x.py","client.set_password('{|@V|}')"),
         ("not-equal","x.go",'if cfg.ApiKey != "{|@W|}" { return }'),
-        ("reverse-equal","x.rb","return if '{|@V|}' == token"),
         ("negative-equal","x.js",'if (profile.secret !== "{|@W|}") return;'),
         ("switch-multiple","x.ts",'switch (cfg.apiKey) {case "{|@V|}": case "{|@W|}": break;}'),
         ("indented-items","x.yml","access_tokens:\n  - {|@V|}\n  - {|@W|}"),
@@ -186,6 +185,7 @@ def controls():
         ('cache','swift','let cacheKey = "session-state"'),('json-key','json','{"api_key_name":"SEARCH_API_KEY"}'),
         ('limit','rs','let token_limit = 1024;'),('document','ts','const help="password: use at least eight letters";'),
     ]
+    named.append(("reverse-equal","x.rb","return if 'marblenut' == token"))
     return named, [(name, "x."+ext if ext != "Dockerfile" else ext, text) for name,ext,text in rows]
 
 

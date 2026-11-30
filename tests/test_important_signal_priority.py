@@ -67,3 +67,40 @@ class SignalPriority(unittest.TestCase):
         self.assertNotIn("dew" + "berry", str(result))
         self.assertEqual(result, ranked(reversed(fixtures)))
         self.assertIsNone(from_source("ordinary.ts", 'const message = "<hidden value>"'))
+
+    def test_fix2_hand_labelled_forms_and_harmless_files(self):
+        from important_fix2_examples import examples
+        for path, area, code in examples():
+            with self.subTest(path=path, area=area):
+                result = from_source(path, code)
+                if area is None:
+                    self.assertIsNone(result)
+                else:
+                    self.assertIsNotNone(result)
+                    self.assertIn(area, result[1]["area"].split("; "))
+
+    def test_continuation_bound_physical_line_and_strength(self):
+        ordinary = from_source("plain.ts", 'const output = axios(\n{url: location})')
+        strong = from_source("plain.py", '\nreturn session.query(A).filter_by(active=True)\n@csrf_exempt')
+        two = from_source("other.py", '@csrf_exempt\nreturn HttpResponseRedirect(chosen)')
+        self.assertLess(two[0], strong[0])
+        self.assertLess(strong[0], ordinary[0])
+        self.assertEqual(ordinary[1]["reason"], "outgoing service request (line 1)")
+        self.assertIn("isolation (line 3)", strong[1]["reason"])
+        self.assertIn("transfers (line 2)", strong[1]["reason"])
+        self.assertIsNone(from_source("part.ts", "Deno" + "\n" * 6 + ".serve(handler)"))
+
+    def test_multiline_examples_do_not_hide_following_real_signals(self):
+        fixtures = {
+            "part.py": ('example = """CORS_ALLOW_ALL_ORIGINS\nCORS_ALLOW_ALL_ORIGINS = True\n"""\n'
+                        'data = mark_safe(value)', "Outside text, links and commands"),
+            "part.ts": ('const notes = `Call window.location = next\nwindow.location = target\n`\n'
+                        'const { name: caption, permissions: grants } = account', "Identity and permissions"),
+            "part.go": ('package library /* Routes\nr.POST(path, handle)\n*/\n'
+                        'r.POST(path, write)', "Server entry points"),
+        }
+        for path, (source, expected) in fixtures.items():
+            with self.subTest(path=path):
+                _, row = from_source(path, source)
+                self.assertEqual(row["area"], expected)
+                self.assertIn("(line 4)", row["reason"])

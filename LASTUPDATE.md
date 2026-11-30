@@ -1,5 +1,11 @@
 # Latest update — 2026-11-30
 
+## Source reading and important files, Round 2 Fix 2
+
+The **0.8.0-dev** reader masks additional credential lookups, defaults and joined values while preserving the ordinary imports, access rules and parser comparisons in the correction fixtures. Inspection found the expected area in all 161 new examples and listed none of 52 harmless controls. The two reading tables give words room to wrap on paper.
+
+Both requested Python versions passed 352 portable tests. 720 of 727 native methods passed in the sandbox. Six failed (11 failure records including subtests) and one reported an error. Four pinned-reader methods need the prepared CI bundle. Independent print and project-copy checks remain pending. [Fix 2 validation](TEST-EVIDENCE.md)
+
 ## Source reading and important files, Round 2 Fix 1
 
 The **0.8.0-dev** reader preserves ordinary names while masking additional credential forms. It can show several files together and search 5,000 readable files. The inspection list puts evidence from code ahead of names and ordinary settings. The plan generator, reader, list and publisher now agree on ordinary hard-linked ignore rules.

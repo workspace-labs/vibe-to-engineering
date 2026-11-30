@@ -12,9 +12,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from plan_changes import PlanError
 
 
+from important_idioms import signals
 from important_signals import AREAS
 
 
+AREA_INDEX = {area.title: i for i, area in enumerate(AREAS)}
 LOWER = re.compile(r"(?:^|[/._-])(?:__tests__|tests?|specs?|fixtures?|examples?|samples?|"
                    r"vendor(?:ed)?|generated|dist|min|node_modules)(?:[/._-]|$)", re.I)
 MULTILINE_QUIET = re.compile(r"(?:\bexcept\b[^:\n]{0,100}:\s*$|\bcatch\s*(?:\([^)]{0,120}\))?\s*\{\s*$)")
@@ -70,7 +72,9 @@ def classify(raw_path, label, masked, refused, possible_key_lines=()):
             lines.pop()
         count = len(lines)
         if not path.lower().endswith(PROSE):
+            eligible = [None] * count
             for number, line in code_lines(lines, path.lower()):
+                eligible[number - 1] = len(lines[number - 1]) - len(line)
                 for i, area in enumerate(AREAS):
                     if i not in strong and area.strong and area.strong.search(line):
                         strong[i] = number
@@ -78,6 +82,11 @@ def classify(raw_path, label, masked, refused, possible_key_lines=()):
                         ordinary[i] = number
                 if number > 1 and line in ("pass", "}", "};") and MULTILINE_QUIET.search(lines[number - 2]):
                     ordinary.setdefault(len(AREAS) - 1, number - 1)
+
+            for title, is_strong, number in signals(lines, eligible, path.lower()):
+                found = strong if is_strong else ordinary
+                index = AREA_INDEX[title]
+                found[index] = min(found.get(index, number), number)
 
     indexes = sorted(named | set(strong) | set(ordinary) | ({0} if possible_key_lines else set()))
     if not indexes and not refused:

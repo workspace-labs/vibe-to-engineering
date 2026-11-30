@@ -2,6 +2,9 @@
 
 ## [0.8.0-dev] - 2026-11-30
 
+- Mask credentials used as lookups, defaults and assembled literals. Keep ordinary module paths, access-rule text and parser tokens readable. Use the resulting locations and additional bounded code patterns to prioritize files for inspection.
+- Give the Area column more room and wrap prose at word boundaries in the two reading-report tables. Long paths can still wrap within a component.
+
 - Preserve source names during masking and cover additional credential assignments, settings, URLs and local string assembly. Show several files within one display budget and search up to 5,000 readable files.
 - Rank the important-file list by the strength and number of code signals. Use content-free possible-key locations, share ignore-rule admission across inspection and publication, and protect the visibility and citation layout of the two reading tables.
 

@@ -1,5 +1,14 @@
 # Skill validation evidence
 
+## Source reading and important files, Round 2 Fix 2 — 2026-11-30
+
+- On macOS arm64, Apple Python 3.9.6 and Homebrew Python 3.12.14 each passed **352/352** portable methods across 45 required groups, with zero errors or skips. All 20 governed wording fingerprints matched.
+- 720 of 727 native methods passed in the sandbox. Six failed (11 failure records including subtests) and one reported an error. Four pinned-reader methods need the prepared CI bundle. Chrome did not complete the print-dependent checks. The renderer network check could not bind its local test socket.
+- All 152 new hiding cases matched handwritten output and were exercised through the real reader with line selections, context, searches and public names. Across 3,182 fixture instances on three revisions, no private four-character fragment hidden on the earlier comparison revision was shown on the candidate. A short ordinary word compared to a bare parser token has a corrected expected result.
+- The reader preserved all 22 named ordinary examples, 60 fresh ordinary files and the comments in three mixed files. Possible-key flags fell from 255/504 to 43/504 standard-library files and from 53/108 to 5/108 npm files. Both sets could be read in full. Remaining matches include public literals and descriptions. The 30-file synthetic readability set retained all 3,498 lines.
+- The 213-file inspection fixture yielded 161 expected rows and zero harmless rows. Repeating the inventory and independently publishing the plan gave identical ordered rows. Both existing fixture banks passed. Thirty-two kinds of slow input ran at 256,000 bytes with two extensions on each interpreter. Of the 64 inputs on each interpreter, 36 were read and 28 reached the established work limit. All five ordinary size fixtures could be read.
+- Both rebuilt HTML samples passed form and manifest checks. Paginating the large sample in memory gave 31 portrait pages for its 305-file list. The two tables retained all 308 body rows once, with a header on each occupied page. No midword split or cell overflow was detected in the non-path columns. The small sample retained both rows and its outside-problems statement. Independent Chrome printing, both blind project copies, Windows and Ubuntu remain unverified.
+
 ## Source reading and important files, Round 2 Fix 1 — 2026-11-30
 
 - Apple Python 3.9.6 and Homebrew Python 3.12.14 each passed **340/340 portable tests** on macOS arm64, with 44 required groups and zero errors or skips. Both passed 322/322 on the reviewed base. All 20 governed wording fingerprints matched.

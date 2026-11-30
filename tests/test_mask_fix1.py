@@ -11,6 +11,14 @@ from source_mask import mask_source_with_lines
 
 
 class MaskFix(unittest.TestCase):
+    def test_fix2_hidden_values(self):
+        from mask_fix2_cases import cases
+        for name, path, original, expected, _ in cases():
+            with self.subTest(name=name, path=path):
+                shown, lines = mask_source_with_lines(original, path)
+                self.assertEqual(shown, expected)
+                self.assertTrue(lines)
+
     def test_hidden_values_and_metadata(self):
         for cases in positives():
             for name, path, original, expected, private in cases:
@@ -34,6 +42,13 @@ class MaskFix(unittest.TestCase):
 
 
 class MaskReaderFix(unittest.TestCase):
+    def test_fix2_selections_search_context_and_name_map(self):
+        import test_source_outputs
+        from mask_fix2_cases import cases
+        fixtures = [row[1:] for row in cases()]
+        with patch.object(test_source_outputs, "hidden_cases", return_value=fixtures):
+            test_source_outputs.SourceOutputs().test_file_slices_search_errors_and_public_names_for_each_fixture()
+
     def test_correction_corpus_selections_search_and_context(self):
         import test_source_outputs
         fixtures = [row[1:] for group in positives() for row in group]

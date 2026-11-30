@@ -161,11 +161,13 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* Reading coverage gives paths and citations room to wrap; other plan tables keep their own layout. */
 #important-files th { box-sizing: border-box; }
-#important-files th:nth-child(1) { width: 33%; }
-#important-files th:nth-child(2) { width: 11%; }
+#important-files th:nth-child(1) { width: 32%; }
+#important-files th:nth-child(2) { width: 15%; }
 #important-files th:nth-child(3) { width: 16%; }
 #important-files th:nth-child(4) { width: 21%; }
-#important-files th:nth-child(5) { width: 19%; }
+#important-files th:nth-child(5) { width: 16%; }
+#important-files th, #important-files td, #outside-structure th, #outside-structure td { overflow-wrap: normal; }
+#important-files td:first-child, #important-files td:nth-child(4), #outside-structure td:nth-child(3) { overflow-wrap: anywhere; }
 #important-files td, #outside-structure td { padding: 1.2mm 1.5mm; }
 #important-files .line-part, #outside-structure .line-part { display: inline-block; }
 

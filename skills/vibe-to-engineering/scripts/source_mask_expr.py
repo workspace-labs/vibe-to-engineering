@@ -3,6 +3,8 @@ from collections import defaultdict, deque
 from typing import NamedTuple
 import re
 
+from source_mask_literals import adjacent_strings, field_literals
+
 
 class Token(NamedTuple):
     value: str
@@ -11,7 +13,7 @@ class Token(NamedTuple):
     quote: str
 
 
-TOKEN = re.compile(r"""//|--|/\*|===|!==|:=|=>|==|!=|<=|>=|\+=|\?\?|\|\||\?:|->|[a-zA-Z_$][\w$]*|[0-9][\w]*|'''|""" +
+TOKEN = re.compile(r"""//|--|/\*|===|!==|:=|=>|==|!=|<=|>=|\.=|<<|\+=|\?\?|\|\||\?:|->|[a-zA-Z_$][\w$]*|[0-9][\w]*|'''|""" +
                    '"""' + r"""|['"`]|\r\n|\r|\n|[^\s]""")
 INTERPOLATED = re.compile(r"\$\{?([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\}")
 NAME = re.compile(r"[a-zA-Z_$][\w$]*\Z")
@@ -20,19 +22,27 @@ BREAK = {"\n", "\r", "\r\n"}
 LIMIT = 140000
 TOO_COMPLEX = "source exceeds masking complexity limit"
 SUFFIX = re.compile(r"(?:secrets?|tokens?|api_?keys?|(?:access|public|private|signing|encryption|auth|session|service|"
-                    r"client|anon|publishable)_?keys?|passwords?|passwds?|passphrases?|passcodes?|credentials?|"
-                    r"authorization|(?:^|_)(?:pwd|pass|salt|pin|jwt|psk|bearer))$", re.I)
+                    r"client|anon|publishable|secret|app|master|stripe|license|ssh|aws|google|openai|github|"
+                    r"twilio|sendgrid|firebase|supabase|azure|slack|mapbox)_?keys?|passwords?|passwds?|"
+                    r"passphrases?|passcodes?|credentials?|authorization|(?:^|_)(?:pwd|pass|salt|pin(?:_code)?|jwt|psk|bearer))$")
+QUALIFIER = re.compile(r"_?(?:v?\d+|prod|live|staging|dev|test|old|new|default|value|id|base)$")
+PUBLIC_KEYS = re.compile(r"(?:^|_)(?:database|db|cache|query|sort|storage|foreign|primary|row)_keys?$")
 META = re.compile(r"(?:^|_)(?:verify|check|is|has|can|use|get|load|read|fetch|validate|remove|delete|compare|"
                   r"allow|require|show|hide|generate|parse|hash|encrypt|decrypt|needs|supports)_", re.I)
-CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
 
 def sensitive(name):
     if len(name) > 256:
         return False
-    leaf = re.split(r"[.]", name)[-1].strip().strip("$")
+    leaf = name.rsplit(".", 1)[-1].strip().strip("$")
     snake = CAMEL.sub("_", leaf).replace("-", "_").lower()
-    return bool(SUFFIX.search(snake)) and not META.search(snake)
+    base = QUALIFIER.sub("", snake)
+    if base != snake:
+        base = QUALIFIER.sub("", base)
+    if META.search(snake) or PUBLIC_KEYS.search(base):
+        return False
+    return bool(SUFFIX.search(base) or leaf.isupper() and base.endswith("_key"))
 
 
 def tokenize(text, path):
@@ -65,7 +75,11 @@ def tokenize(text, path):
             if regexp:
                 at = regexp.end()
                 continue
-        if value[0] in "\"'`":
+        lifetime = (RUST_LIFETIME.match(text, start) if value == "'" and path.endswith(".rs")
+                    and tokens and tokens[-1].value == "&" else None)
+        if lifetime:
+            value, at = lifetime[0], lifetime.end()
+        elif value[0] in "\"'`":
             quote = value
             stop = at
             while stop < len(text):
@@ -87,6 +101,7 @@ def tokenize(text, path):
             raise ValueError(TOO_COMPLEX)
 
 
+RUST_LIFETIME = re.compile(r"'[A-Za-z_]\w*")
 JSX_TEXT = re.compile(r"[^<{]*")
 REGEXP = re.compile(r"/(?:\\[^\r\n]|\[(?:\\[^\r\n]|[^\]\\\r\n])*\]|[^/\\\[\r\n])+/[a-z]*")
 
@@ -138,7 +153,8 @@ def literal_expression(tokens, start, end, pairs):
         elif v in ("+", "[", ",", "join", "concat"):
             if v == "[" and i > start and NAME.fullmatch(tokens[i-1].value):
                 return None  # subscript looks up a value, its key is not the value
-            joined = True
+            if v in ("+", "join", "concat"):
+                joined = True
         elif v in ("(", ")", "]", ".") or v in BREAK:
             if v == "." and (i+1 >= end or tokens[i+1].value not in ("join", "concat")):
                 return None
@@ -157,20 +173,40 @@ def literal_expression(tokens, start, end, pairs):
     return Expression(parts, joined) if parts else None
 
 
-def bindings(text, path, suspicious, hide):
+def bindings(text, path, suspicious, assembled, hide):
     tokens, comments = tokenize(text, path)
+    # Continuation operators bind across physical lines in these expression languages.
+    if path.endswith((".js", ".jsx", ".ts", ".tsx", ".php", ".java", ".rs", ".kt", ".cs")):
+        infix = {"?", ":", ".", "+", ".=", "+=", "&", "<<"}
+        tokens = [t for i,t in enumerate(tokens)
+                  if t.quote or t.value not in BREAK or not (i and tokens[i-1].value in infix or
+                                                              i+1 < len(tokens) and tokens[i+1].value in infix)]
+    significant = [t for t in tokens if t.quote or t.value not in BREAK]
+    field_literals(significant, sensitive, suspicious, hide, max(32768, 20*len(text)), TOO_COMPLEX)
+    if path.endswith(".py"):
+        adjacent_strings(significant, suspicious, hide)
     pairs = partners(tokens)
     ends = expression_bounds(tokens, pairs)
     definitions, jobs, grouped = defaultdict(list), [], defaultdict(list)
     candidates = []
     n = len(tokens)
     visits = 0
+    append_receivers = {}
+    joined_lists = set()
+    for j,t in enumerate(significant):
+        if t.quote or t.value != "join" or j < 2 or significant[j-1].value != ".":
+            continue
+        owner = significant[j-2]
+        if not owner.quote:
+            joined_lists.add(owner.value)
+        elif j+2 < len(significant) and significant[j+1].value == "(":
+            joined_lists.add(significant[j+2].value)
     for i, op in enumerate(tokens[:-1]):
         if not i or op.quote:
             continue
         prev = tokens[i-1]
         lhs = prev.value
-        if op.value in ("=", ":=", ":", "+="):
+        if op.value in ("=", ":=", ":", "+=", ".=", "<<"):
             if lhs == "]" and i >= 3 and tokens[i-2].quote:
                 lhs = tokens[i-2].value
             elif lhs == "]" and i >= 4 and tokens[i-3].value == ":" and tokens[i-4].value == "[":
@@ -178,6 +214,13 @@ def bindings(text, path, suspicious, hide):
             elif lhs == "}" and i-1 in pairs:
                 left = pairs[i-1]-1
                 lhs = tokens[left].value if left >= 0 else ""
+            elif (op.value == "=" and i >= 5 and tokens[i-4].value == ":" and tokens[i-3].value == "&"
+                  and tokens[i-2].value.startswith("'")):
+                lhs = tokens[i-5].value
+            elif op.value == "=" and i >= 4 and tokens[i-3].value == ":" and tokens[i-2].value == "&":
+                lhs = tokens[i-4].value
+            elif op.value == "=" and path.endswith(".go") and i >= 2 and lhs == "string":
+                lhs = tokens[i-2].value
             elif i >= 3 and tokens[i-2].value == ":":
                 lhs = tokens[i-3].value
             elif i >= 3 and tokens[i-3].value in ("const", "var") and NAME.fullmatch(tokens[i-2].value):
@@ -187,11 +230,14 @@ def bindings(text, path, suspicious, hide):
         elif prev.value == "define" and i >= 2 and tokens[i-2].value == "#":
             lhs = op.value
         elif op.value in ("push", "append") and i >= 2 and prev.value == "." and tokens[i+1].value == "(":
-            lhs = tokens[i-2].value
+            lhs = append_receivers.get(i-2, tokens[i-2].value)
             end = pairs.get(i+1)
+            if end is not None:
+                append_receivers[end] = lhs
             expr = literal_expression(tokens,i+2,end,pairs) if end is not None else None
             if expr:
-                grouped[lhs].append(expr)
+                if lhs in joined_lists or op.value == "append" and path.endswith(".java"):
+                    grouped[lhs].append(expr)
                 definitions[lhs].append(expr)
             continue
         else:
@@ -206,12 +252,18 @@ def bindings(text, path, suspicious, hide):
         # selectors in env["API_KEY"] never become source definitions to trace.
         key = sensitive(lhs)
         fallback = None
+        conditional = False
         cursor = start
         while cursor < end:
             visits += 1
             if visits > max(8192, 12*n):
                 raise ValueError(TOO_COMPLEX)
             item = tokens[cursor]
+            if key and not item.quote and item.value == "?":
+                conditional = True
+            if (conditional and item.value in ("?", ":") and not item.quote and cursor+1 < end
+                    and tokens[cursor+1].quote):
+                hide(tokens[cursor+1].start,tokens[cursor+1].end)
             if not item.quote and item.value in ("??", "||", "?:", "or"):
                 fallback = cursor + 1
             if fallback is None:
@@ -231,18 +283,23 @@ def bindings(text, path, suspicious, hide):
             jobs.append(expr)
         if expr.joined:
             candidates.append(expr)
-        if op.value == "+=":
+        if start < end and tokens[start].value in ("[","(") and not tokens[start].quote and name not in joined_lists:
+            continue
+        if (op.value in ("+=", ".=", "<<") or
+                op.value == "=" and start+1 < end and tokens[start].value == lhs and tokens[start+1].value == "+"):
             grouped[name] = definitions[name]
 
     # Check unassigned assemblies, including a call's argument or a returned array.
     for i,t in enumerate(tokens):
-        if i and t.value == "+" and not t.quote and i+1 < n:
-            if i >= 2 and tokens[i-2].value == "+":
+        if i and not t.quote and i+1 < n and (t.value == "+" or
+                path.endswith(".php") and t.value == "." and tokens[i-1].value.startswith("$")):
+            if i >= 2 and tokens[i-2].value == t.value:
                 continue
             end = i+2
-            while end+1 < n and tokens[end].value == "+":
+            while end+1 < n and tokens[end].value == t.value:
                 end += 2
-            expr = literal_expression(tokens, i-1,end,pairs)
+            expr = (Expression([tokens[j].value.lstrip("$") for j in range(i-1,end,2)], True)
+                    if t.value == "." else literal_expression(tokens, i-1,end,pairs))
             if expr:
                 candidates.append(expr)
         if t.value == "[" and not t.quote and i in pairs:
@@ -257,12 +314,16 @@ def bindings(text, path, suspicious, hide):
     work = 0
     for expr in candidates:
         pieces = []
+        has_string = False
         for part in expr.parts:
             if isinstance(part,str):
                 defs = definitions.get(part, ())
                 if len(defs) == 1:
-                    pieces.extend(p.value for p in defs[0].parts if isinstance(p,Token))
+                    literals = [p for p in defs[0].parts if isinstance(p,Token)]
+                    has_string |= any(p.quote for p in literals)
+                    pieces.extend(p.value for p in literals)
             else:
+                has_string |= bool(part.quote)
                 pos = 0
                 for ref in INTERPOLATED.finditer(part.value):
                     pieces.append(part.value[pos:ref.start()])
@@ -275,7 +336,7 @@ def bindings(text, path, suspicious, hide):
         work += size
         if work > max(32768, 20*len(text)):
             raise ValueError(TOO_COMPLEX)
-        if pieces and suspicious("".join(pieces)):
+        if pieces and has_string and assembled(pieces):
             jobs.append(expr)
     seen, expanded = set(), set()
     pending = deque(jobs)

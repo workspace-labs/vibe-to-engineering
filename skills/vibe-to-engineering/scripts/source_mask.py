@@ -1,17 +1,17 @@
 """Mask a complete decoded file before selecting ranges or searching. No I/O and no evaluation."""
 import base64
 import binascii
-import math
 import os
 import re
 from bisect import bisect_right
-from collections import Counter
 from urllib.parse import unquote
 
 from source_mask_expr import bindings
 from source_mask_context import addresses, calls_and_comparisons, opaque_contexts
 from source_mask_formats import config_values, direct_values, markup_values, permission_literals, repeated_config, sql_values
 from source_mask_shapes import SHAPES
+from source_mask_public import public_literals
+from source_mask_random import opaque_text, short_fragment, spelled_words
 
 HIDDEN = "<hidden value>"
 PROVIDER = re.compile(r"\b(?:ASIA[A-Z0-9]{16}|glpat-[\w-]{12,}|npm_[A-Za-z0-9]{20,}|"
@@ -22,7 +22,6 @@ BEARER = re.compile(r"(?i)\b(?:bearer|basic)[ \t]+([A-Za-z0-9._+/=-]{6,})")
 PEM_START = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
 PEM_END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
 ATOM = re.compile(r"[A-Za-z0-9_+/=-]{16,}")
-UUID = re.compile(r"[\da-fA-F]{8}(?:-[\da-fA-F]{4}){3}-[\da-fA-F]{12}\Z")
 HASH = re.compile(r"(?:[\da-fA-F]{32}|[\da-fA-F]{40}|[\da-fA-F]{64}|[\da-fA-F]{96}|[\da-fA-F]{128}|"
                   r"sha(?:1|256|384|512)-[A-Za-z0-9+/]+=*)\Z")
 ESCAPE = re.compile(r"\\(?:x([\da-fA-F]{2})|u([\da-fA-F]{4})|([\x22\x27\\/]))")
@@ -50,38 +49,8 @@ def decoded_key(value):
     return recognized(decoded.decode("ascii", errors="replace"))
 
 
-# Conventional public identifiers combine short words with punctuation and use a
-# consistent case. Digit-bearing and mixed-case opaque chunks never enter this exception.
-WORD_LABEL = re.compile(r"(?:[A-Za-z]{2,16}[./_+\-]){1,12}[A-Za-z]{2,16}\Z")
-WORD = re.compile(r"[A-Za-z]+")
-VOWEL = re.compile("[aeiouy]", re.I)
-
-
-def word_label(value):
-    if not WORD_LABEL.fullmatch(value):
-        return False
-    words = WORD.findall(value)
-    casing = value.islower() or value.isupper() or all(word.istitle() for word in words)
-    return casing and all(len(word) <= 3 or VOWEL.search(word) for word in words)
-
-
 def opaque(value):
-    if not 16 <= len(value) or UUID.fullmatch(value):
-        return False
-    if decoded_key(value):
-        return True
-    if (word_label(value) or not value.isascii() or not value.isprintable() or any(ch.isspace() for ch in value)
-            or value.startswith(("/", "./", "../", "data:image/"))
-            or "://" in value):
-        return False
-    counts = Counter(value)
-    entropy = sum(-n / len(value) * math.log2(n / len(value)) for n in counts.values())
-    mixed = sum(bool(rule.search(value)) for rule in MIXED)
-    return (entropy >= 3.3 and mixed >= 3 or len(value) >= 24 and entropy >= 3.65
-            or len(value) >= 24 and re.fullmatch(r"[a-fA-F\d]+", value) is not None)
-
-
-MIXED = tuple(re.compile(kind) for kind in ("[A-Z]", "[a-z]", "[0-9]", "[^a-zA-Z0-9]"))
+    return decoded_key(value) or opaque_text(value)
 
 
 def mask_source(text, path=""):
@@ -99,7 +68,11 @@ def mask_source_with_lines(text, path=""):
             spans.append((start, end))
 
     def suspicious(value):
-        return recognized(value) or opaque(value) or decoded_key(value)
+        return recognized(value) or opaque(value)
+
+    def assembled(pieces):
+        value = "".join(pieces)
+        return recognized(value) or decoded_key(value) or (not spelled_words(pieces) and opaque_text(value))
 
     # All rules inspect the same original complete file. No intermediate string leaves this function.
     at = 0
@@ -115,21 +88,32 @@ def mask_source_with_lines(text, path=""):
         for match in shape.finditer(text):
             hide(match.start(), extension.match(text, match.end()).end())
     for match in BEARER.finditer(text):
+        if match[0][:5].lower() == "basic" and not re.search(r"authorization[\s:'\",=]*$",text[max(0,match.start()-48):match.start()],re.I):
+            # In ordinary prose "basic" frequently precedes a noun. A Basic auth
+            # credential carries a base64-encoded user:password combination.
+            try:
+                pair = base64.b64decode(match[1]+"="*(-len(match[1])%4),validate=True)
+            except (ValueError,binascii.Error):
+                pair = b""
+            if b":" not in pair and not suspicious(match[1]):
+                continue
         hide(*match.span(1))
-    tokens, comments = bindings(text, path, suspicious, hide)
+    tokens, comments = bindings(text, path, suspicious, assembled, hide)
     addresses(text,opaque,hide)
-    calls_and_comparisons(tokens,recognized,hide)
+    calls_and_comparisons(tokens,recognized,hide,opaque)
     opaque_contexts(text,path,tokens,comments,opaque,hide)
-    direct_values(text, hide)
+    direct_values(text, hide, {t.end for t in tokens if t.quote})
     config_values(text, path, hide, comments)
-    markup_values(text, hide)
+    markup_values(text, hide, tokens)
     sql_values(text, tokens, hide)
 
     # Check random-looking quoted values (also comments/standalone encoded words), preserving
     # specific public formats. Raw provider matches still win inside every exempt context.
+    public = public_literals(tokens, path, suspicious)
+    public = {span for span in public if not recognized(text[span[0]:span[1]]) and not decoded_key(text[span[0]:span[1]])}
     covered = sorted(a for a,_ in spans)
     for token in tokens:
-        if not token.quote:
+        if not token.quote or (token.start,token.end) in public:
             continue
         value = token.value
         if decoded_key(value):
@@ -167,8 +151,9 @@ def mask_source_with_lines(text, path=""):
         following = tokens[i+1].value
         if (following in (":","=>") and prev in ("{",",") or following == "]" and prev == "["
                 and i >= 2 and tokens[i-2].value.isidentifier()):
-            protected.add((t.start,t.end))
-    guard = sorted(protected)
+            if not suspicious(t.value):
+                protected.add((t.start,t.end))
+    guard = sorted(protected | public)
     def is_value(span):
         pos = bisect_right(guard,(span[0],len(text)+1))-1
         return pos < 0 or guard[pos][1] < span[1]
@@ -186,7 +171,8 @@ def mask_source_with_lines(text, path=""):
             hide(t.start,t.end)
     for start,end in comments:
         for word in re.finditer(r"[\w./+-]+",text[start:end]):
-            if word[0] in values:
+            if word[0] in values and (suspicious(word[0]) or
+                    short_fragment(word[0])):
                 hide(start+word.start(),start+word.end())
     merged = []
     for start, end in sorted(spans):
