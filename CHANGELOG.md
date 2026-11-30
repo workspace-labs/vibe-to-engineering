@@ -2,6 +2,8 @@
 
 ## [0.8.0-dev] - 2026-11-30
 
+- Hide values assembled from short pieces, multiline credential defaults, spaced connection-string passwords, Docker environment literals and quoted curl credentials. Keep ordinary storage-key constants, header templates, password-field variable references and sentences about Bearer authentication readable. Flag a reference to Python’s unverified TLS context factory as an app setting.
+
 - Mask credentials used as lookups, defaults and assembled literals. Keep ordinary module paths, access-rule text and parser tokens readable. Use the resulting locations and additional bounded code patterns to prioritize files for inspection.
 - Give the Area column more room and wrap prose at word boundaries in the two reading-report tables. Long paths can still wrap within a component.
 

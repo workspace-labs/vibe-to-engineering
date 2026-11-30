@@ -6,12 +6,12 @@ import re
 from bisect import bisect_right
 from urllib.parse import unquote
 
-from source_mask_expr import bindings
+from source_mask_expr import bindings, field_classifier
 from source_mask_context import addresses, calls_and_comparisons, opaque_contexts
 from source_mask_formats import config_values, direct_values, markup_values, permission_literals, repeated_config, sql_values
 from source_mask_shapes import SHAPES
 from source_mask_public import public_literals
-from source_mask_random import opaque_text, short_fragment, spelled_words
+from source_mask_random import opaque_join, opaque_text, short_fragment, spelled_words, wordlike
 
 HIDDEN = "<hidden value>"
 PROVIDER = re.compile(r"\b(?:ASIA[A-Z0-9]{16}|glpat-[\w-]{12,}|npm_[A-Za-z0-9]{20,}|"
@@ -19,6 +19,9 @@ PROVIDER = re.compile(r"\b(?:ASIA[A-Z0-9]{16}|glpat-[\w-]{12,}|npm_[A-Za-z0-9]{2
                       r"(?:sb_(?:secret|publishable)_|supabase_(?:secret|anon)_|pypi-|"
                       r"sk_(?:proj|ant)_|dop_v1_|dapi|gsk_|re_[A-Za-z0-9]+_|whsec_)[\w-]{8,})")
 BEARER = re.compile(r"(?i)\b(?:bearer|basic)[ \t]+([A-Za-z0-9._+/=-]{6,})")
+AUTH_FIELD = re.compile(r"""authorization[\s:'",=]*$""", re.I)
+PROSE_BEFORE = re.compile(r"[a-zA-Z][ \t]+$")
+PROSE_AFTER = re.compile(r"[ \t]+[a-zA-Z]")
 PEM_START = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
 PEM_END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
 ATOM = re.compile(r"[A-Za-z0-9_+/=-]{16,}")
@@ -72,7 +75,9 @@ def mask_source_with_lines(text, path=""):
 
     def assembled(pieces):
         value = "".join(pieces)
-        return recognized(value) or decoded_key(value) or (not spelled_words(pieces) and opaque_text(value))
+        if recognized(value) or decoded_key(value):
+            return True
+        return not spelled_words(pieces) and (opaque_text(value) or opaque_join(pieces))
 
     # All rules inspect the same original complete file. No intermediate string leaves this function.
     at = 0
@@ -88,7 +93,17 @@ def mask_source_with_lines(text, path=""):
         for match in shape.finditer(text):
             hide(match.start(), extension.match(text, match.end()).end())
     for match in BEARER.finditer(text):
-        if match[0][:5].lower() == "basic" and not re.search(r"authorization[\s:'\",=]*$",text[max(0,match.start()-48):match.start()],re.I):
+        before = text[max(0, match.start()-64):match.start()]
+        after = text[match.end():match.end()+64]
+        header = AUTH_FIELD.search(before)
+        basic = match[0][:5].lower() == "basic"
+        prose_word = match[1].rstrip(".")
+        if (not basic and not header and prose_word.isalpha()
+                and (prose_word.islower() or prose_word.istitle() or prose_word.isupper())
+                and (PROSE_BEFORE.search(before) or PROSE_AFTER.match(after))
+                and wordlike(prose_word) and not suspicious(prose_word)):
+            continue
+        if basic and not header:
             # In ordinary prose "basic" frequently precedes a noun. A Basic auth
             # credential carries a base64-encoded user:password combination.
             try:
@@ -102,9 +117,10 @@ def mask_source_with_lines(text, path=""):
     addresses(text,opaque,hide)
     calls_and_comparisons(tokens,recognized,hide,opaque)
     opaque_contexts(text,path,tokens,comments,opaque,hide)
-    direct_values(text, hide, {t.end for t in tokens if t.quote})
+    field_name = field_classifier(path)
+    direct_values(text, hide, {t.end for t in tokens if t.quote}, field_name)
     config_values(text, path, hide, comments)
-    markup_values(text, hide, tokens)
+    markup_values(text, hide, tokens, field_name, path.endswith((".jsx", ".tsx", ".js", ".mjs", ".cjs", ".ts")))
     sql_values(text, tokens, hide)
 
     # Check random-looking quoted values (also comments/standalone encoded words), preserving

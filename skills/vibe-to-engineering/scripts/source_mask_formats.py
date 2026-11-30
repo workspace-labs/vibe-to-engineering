@@ -2,7 +2,7 @@
 from bisect import bisect_right
 import re
 
-from source_mask_expr import TOO_COMPLEX, VARIABLE, sensitive
+from source_mask_expr import TOO_COMPLEX, VARIABLE, field_classifier, partners, sensitive, setting_sensitive
 
 YAML = re.compile(r"""(?m)^([ \t]*)(?:-[ \t]+)?["']?([\w.-]+)["']?[ \t]*:[ \t]*([^\r\n]*)""")
 TAG = re.compile(r"""<([\w:.-]+)\b([^<>]{0,2048})>""")
@@ -14,23 +14,27 @@ SHELL_CONT = re.compile(r"\r?\n[^\s;#]+")
 
 def config_values(text, path, hide, comments):
     """Only treat bare words as values in configuration, comments, commands or connection strings."""
+    basename = path.rsplit("/", 1)[-1]
     config = (path.endswith((".yaml", ".yml", ".ini", ".cfg", ".conf", ".properties", ".sh", ".bash",
-                             ".zsh", ".bat", ".cmd", ".mk", "/makefile", "/dockerfile"))
-              or "makefile" in path.rsplit("/",1)[-1] or "dockerfile" in path.rsplit("/",1)[-1]
+                             ".zsh", ".bat", ".cmd", ".mk", ".env"))
+              or "makefile" in basename or "dockerfile" in basename or basename.startswith(".env.")
               or re.match(r"#![^\r\n]{0,192}\b(?:ba|da|z|k)?sh\b", text))
+    field_name = field_classifier(path)
     prose = path.endswith((".txt", ".md", ".rst"))
     yaml = path.endswith((".yml",".yaml"))
     ci = {"true","false","null","inherit"}
     index = 0
     for m in ASSIGN.finditer(text):
         name, value = m.groups()
-        if not sensitive(name) or value.startswith(("$","process.env.","os.environ","ENV.")):
+        if value.startswith(("$","process.env.","os.environ","ENV.")):
             continue
         while index < len(comments) and comments[index][1] <= m.start(1):
             index += 1
         in_comment = index < len(comments) and comments[index][0] <= m.start(1) < comments[index][1]
         prefix = text[max(0,m.start(1)-32):m.start(1)]
         is_shell = COMMAND_START.search(prefix)
+        if not (field_name(name) or is_shell and setting_sensitive(name)):
+            continue
         prose_field = prose and not re.search(r"\b(?:const|var|let|return|export)\s+$",prefix)
         if (not (config or in_comment or prose_field or is_shell) or
                 value.lower() in ci or value in ("|", "|-", ">", ">-", "-") or
@@ -54,11 +58,11 @@ def config_values(text, path, hide, comments):
     for m in BASIC_CLI.finditer(text):
         hide(*m.span(1))
     for m in ENV_SPACE.finditer(text):
-        if sensitive(m[1]) and not m[3].startswith("$"):
+        if setting_sensitive(m[1]) and not m[3].startswith("$"):
             hide(*m.span(3))
     if yaml:
         for field in FLOW_FIELD.finditer(text):
-            if sensitive(field[1]) and not field[2].startswith("$"):
+            if setting_sensitive(field[1]) and not field[2].startswith("$"):
                 hide(*field.span(2))
         yaml_values(text, hide)
 
@@ -66,7 +70,7 @@ def config_values(text, path, hide, comments):
 ASSIGN = re.compile(r"""(?im)(?<![\w.$-])([\w.$-]+)[ \t]*[?:]?[=:][ \t]*([^\s"'\x60\[\]{}(),;<>]+)""")
 COMMAND_START = re.compile(r"(?:^|\s)(?:export|set|env|arg)\s+['\"]?$", re.I)
 CLI_VALUE = re.compile(r"""(?:^|\s)--([a-z][\w-]*)(?:=|[ \t]+)(["']?)([^\s"';]+)\2""", re.I)
-BASIC_CLI = re.compile(r"""(?:^|\s)(?:-u[ \t]*|--user(?:=|[ \t]+))["']?[^:\s"']+:([^'"\s;]+)""")
+BASIC_CLI = re.compile(r"""(?:^|\s)["']?(?:-u[ \t]*|--user(?:=|[ \t]+))["']?[^:\s"']+:([^'"\s;]+)""")
 ENV_SPACE = re.compile(r"""(?im)^[ \t]*(?:ENV|ARG)[ \t]+([\w-]+)[ \t]+(["']?)([^\s"']+)\2""")
 FLOW_FIELD = re.compile(r"""[{,][ \t]*["']?([\w.-]+)["']?[ \t]*:[ \t]*([^"'\s,{}]+)""")
 YAML_QUOTED = re.compile(r"""(?:"(?:\\.|[^"\\])*"|'(?:''|[^'])*')""")
@@ -99,21 +103,21 @@ def yaml_values(text, hide):
                     rhs = rhs[:comment.start()].rstrip()
             # A key holding a mapping of settings supplies no scalar by itself.
             column = field.start(2)
-            if sensitive(name) or name == "value" and not item and pair_column == column:
+            if setting_sensitive(name) or name == "value" and not item and pair_column == column:
                 if not rhs or rhs[0] in "|>" or rhs.startswith("#"):
                     parent = indent
                 elif rhs.lower() not in ("true","false","inherit","null") and not rhs.startswith("$"):
                     value = rhs
                     parent = indent if rhs[0] not in "'\"" else None
             paired = PAIR.fullmatch(bare.split("#", 1)[0].rstrip())
-            if paired and sensitive(paired[1]) and previous_value and not item and previous_value[0] == column:
+            if paired and setting_sensitive(paired[1]) and previous_value and not item and previous_value[0] == column:
                 hide(previous_value[1], previous_value[2])
             previous_value = None
             if name == "value" and rhs and not rhs.startswith("$"):
                 start = offset + value_start
                 q = int(len(rhs) > 1 and rhs[0] in "'\"" and rhs[-1] == rhs[0])
                 previous_value = (column, start+q, start+len(rhs)-q)
-            pair_column = column if paired and sensitive(paired[1]) else None
+            pair_column = column if paired and setting_sensitive(paired[1]) else None
         if value and not value.startswith("$"):
             start = offset + (value_start if field else body.find(value, indent))
             if len(value)>=2 and value[0] in "'\"" and value[-1]==value[0]:
@@ -126,26 +130,41 @@ def yaml_values(text, hide):
 PLIST = re.compile(r"<key>\s*([^<>]{1,200}?)\s*</key>\s*<string>([^<>]*)</string>",re.I)
 
 
-def markup_values(text, hide, tokens):
+def markup_values(text, hide, tokens, field_name, jsx):
     # An embedded markup fragment ends with its enclosing source literal.
     literals = [(t.start, t.end) for t in tokens if t.quote]
+    brace_ends = None
     for comment in re.finditer(r"<!--.*?(?:-->|$)", text, re.S):
         for field in ASSIGN.finditer(text, comment.start(), comment.end()):
-            if sensitive(field[1]):
+            if field_name(field[1]):
                 hide(*field.span(2))
     for pair in PLIST.finditer(text):
-        if sensitive(pair[1]):
+        if field_name(pair[1]):
             hide(*pair.span(2))
     for tag in TAG.finditer(text):
         name, attrs = tag.groups()
         fields = list(ATTR.finditer(attrs))
-        named = any(m[1].lower() in ("name", "id", "property", "type", "key") and sensitive(m[3] or m[4] or "") for m in fields)
+        named = any(m[1].lower() in ("name", "id", "property", "type", "key") and field_name(m[3] or m[4] or "") for m in fields)
         if named:
             for field in fields:
                 if field[1].lower() in ("content", "value", "defaultvalue"):
                     group = 3 if field[2] else 4
-                    hide(tag.start(2) + field.start(group), tag.start(2) + field.end(group))
-        if sensitive(name) or (named and name.lower() in ("string", "property", "entry")):
+                    start = tag.start(2) + field.start(group)
+                    end = tag.start(2) + field.end(group)
+                    if jsx and group == 4 and text[start] == "{":
+                        if brace_ends is None:
+                            brace_ends = {tokens[i].start: tokens[j].end for i,j in partners(tokens).items()
+                                          if tokens[i].value == "{"}
+                        # Only literal tokens in the expression carry text. A brace inside a string
+                        # is part of its token and cannot terminate the containing JSX expression.
+                        end = min(brace_ends.get(start, end), tag.end())
+                        index = bisect_right(literals, (start, len(text)+1))
+                        while index < len(literals) and literals[index][1] <= end:
+                            hide(*literals[index])
+                            index += 1
+                    else:
+                        hide(start, end)
+        if field_name(name) or (named and name.lower() in ("string", "property", "entry")):
             if text.startswith("<![CDATA[", tag.end()):
                 start = tag.end() + 9
                 end = text.find("]]>", start)
@@ -228,11 +247,11 @@ DIRECT = re.compile(r"""(?<![\w.$-])([A-Za-z_$][\w.$-]*)["']?[ \t]*(?:=|:)[ \t]*
 QUERY_FIELD = re.compile(r"""[?&#]([\w.-]+)=([^&;#\s"'\x60<>]*)""")
 
 
-def direct_values(text, hide, closing_quotes):
+def direct_values(text, hide, closing_quotes, field_name):
     """Find an assignment even inside prose or comments whose apostrophes aren't source quotes."""
     work = 0
     for field in DIRECT.finditer(text):
-        if not sensitive(field[1]) or field.start(2) in closing_quotes:
+        if not field_name(field[1]) or field.start(2) in closing_quotes:
             continue
         quote = field[2]
         start = pos = field.end()
@@ -248,7 +267,7 @@ def direct_values(text, hide, closing_quotes):
         if not VARIABLE.fullmatch(text[start:pos]):
             hide(start, min(pos, len(text)))
     for field in QUERY_FIELD.finditer(text):
-        if sensitive(field[1]):
+        if field_name(field[1]):
             hide(*field.span(2))
 
 

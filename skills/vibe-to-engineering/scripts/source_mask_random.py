@@ -23,11 +23,42 @@ def wordlike(part):
             and not UNLIKELY.search(part))
 
 
+def word_runs(value):
+    """Recognize compound labels such as requestHTML or Item3DViewer."""
+    runs = RUN.findall(value)
+    has_word = any(wordlike(run) and run.isalpha() and
+                   any(run[i:i+2].lower() in COMMON_PAIRS for i in range(len(run)-1))
+                   for run in runs)
+    return has_word and all(wordlike(run) or run.isupper() or run.isdigit() or
+                            2 <= len(run) <= 3 and VOWEL.search(run) for run in runs)
+
+
 def spelled_words(pieces):
     """Keep literal word boundaries when a program concatenates human labels."""
-    return len(pieces) > 1 and all(
-        p.isalpha() and (p.islower() or p.istitle() or p.isupper()) and
-        (len(p) <= 3 or len(p) <= 16 and wordlike(p)) for p in pieces if p)
+    def readable(p):
+        if p.isalpha() and (p.islower() or p.istitle() or p.isupper()):
+            return len(p) <= 3 or len(p) <= 16 and wordlike(p)
+        return p.isascii() and p.isalnum() and len(p) <= 32 and word_runs(p)
+
+    return len(pieces) > 1 and all(readable(p) for p in pieces if p and p != "-")
+
+
+def opaque_join(pieces):
+    """A short join has spelling evidence at each literal boundary, even without digits."""
+    fragments = [p for p in pieces if p and p != "-"]
+    if len(fragments) < 2 or sum(map(len, fragments)) < 16:
+        return False
+    if not all(p.isascii() and p.isalnum() and 4 <= len(p) <= 32 for p in fragments):
+        return False
+    for part in fragments:
+        word = re.sub(r"[vV]?[0-9]+$", "", part)
+        if not word or word.isalpha() and (word.islower() or word.istitle() or word.isupper()):
+            continue
+        # A readable identifier can mix an ordinary word with acronyms, a version or an axis.
+        if word_runs(word):
+            continue
+        return True
+    return False
 
 
 def short_fragment(value):
@@ -41,6 +72,9 @@ def noisy(chunk):
     size = len(chunk)
     if size < 16 or UUID.fullmatch(chunk):
         return False
+    # Embedded slash and plus are also separators in unquoted shell/Make data.
+    if "/" in chunk and "+" in chunk and opaque_join(re.split(r"[+/]", chunk)):
+        return True
     if HEX.fullmatch(chunk):
         return True
     counts = Counter(chunk)

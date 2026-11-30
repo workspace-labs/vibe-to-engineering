@@ -139,3 +139,57 @@ class OrdinarySyntax(unittest.TestCase):
                     source=template.format(value)
                     expected=template.format(HIDDEN) if known else source
                     self.assertEqual(mask_source_with_lines(source,'a.ts'), (expected,(1,) if known else ()))
+
+    def test_source_key_names_distinguish_storage_from_credentials(self):
+        rng = random.Random(8703)
+        short = ''.join(rng.choices(string.ascii_lowercase, k=10))
+        opaque = ''.join(rng.choices(string.ascii_letters + string.digits, k=40))
+        known = 'gh' + 'p_' + opaque
+        for name, value, quote in [('SIDEBAR_KEY', 'shop.sidebar', '"'), ('DRAFTS_KEY', 'drafts', "'"),
+                                   ('ERROR_KEY', 'error', '"'), ('EDITOR_PANE_KEY', 'pane', "'")]:
+            line = 'const ' + name + ' = ' + quote + value + quote + ';'
+            with self.subTest(name=name):
+                self.assertEqual(mask_source_with_lines(line, 'layout.ts'), (line, ()))
+            for private in (opaque, known):
+                self.assertEqual(mask_source_with_lines(line.replace(value, private), 'layout.ts'),
+                                 (line.replace(value, HIDDEN), (1,)))
+
+        for name in ('MAILGUN_KEY', 'OPENAI_KEY', 'STRIPE_LIVE_KEY', 'AWS_BACKUP_KEY',
+                     'API_ISSUER_KEY', 'MAPBOX_KEY', 'SMTP_KEY', 'REFRESH_TOKEN_SIGN_KEY',
+                     'BACKUP_SALT_KEY', 'DEMO_PASSPHRASE_KEY', 'PUBLICATION_MAPTILER_KEY', 'TOMTOM_KEY',
+                     'MAILJET_KEY', 'OPENROUTER_KEY', 'DEEPSEEK_KEY', 'AMAZON_KEY', 'RAZORPAY_KEY'):
+            for quote in ("'", '"'):
+                pattern = "const " + name + " = " + quote + "{}" + quote + ";"
+                with self.subTest(name=name, quote=quote):
+                    self.assertEqual(mask_source_with_lines(pattern.format(short), 'service.js'),
+                                     (pattern.format(HIDDEN), (1,)))
+
+    def test_arbitrary_uppercase_key_is_still_sensitive_in_settings_and_env_defaults(self):
+        value = ''.join(random.Random(3087).choices(string.ascii_lowercase, k=10))
+        for path, template in [('a.ts', 'const mode = process.env.SIDEBAR_KEY ?? "{}";'),
+                               ('env.js', 'const mode = process.env["DRAFTS_KEY"] || "{}";'),
+                               ('read.py', 'mode = os.getenv("ERROR_KEY", "{}")'),
+                               ('read.rb', 'mode = ENV.fetch("DRAFTS_KEY", "{}")'),
+                               ('reader.py', 'mode = os.environ.get("ERROR_KEY") or "{}"'),
+                               ('prefs.rb', 'mode = ENV.fetch("PANELS_KEY") || "{}"'),
+                               ('options.env', 'DRAFTS_KEY={}'),
+                               ('settings.sh', 'export SIDEBAR_KEY="{}"'),
+                               ('settings.js', 'process.env.EDITOR_KEY = "{}"'),
+                               ('cache.js', 'process.env["EDITOR_KEY"] = "{}";'),
+                               ('prefs.py', "os.environ['DRAFTS_KEY']='{}'"),
+                               ('db.toml', 'driver="Server=x; EDITOR_KEY={}; Database=y"'),
+                               ('options.toml', 'driver="Server=x; DRAFTS_KEY = {}; Database=y"'),
+                               ('service.json', '{{"link":"https://example.test/?SIDEBAR_KEY={}&page=3"}}'),
+                               ('theme.toml', 'SIDEBAR_KEY = "{}"'),
+                               ('ui.conf', 'EDITOR_PANE_KEY={}'),
+                               ('a.json', '{{"DRAFTS_KEY":"{}"}}'),
+                               ('resources.plist', '<key>ERROR_KEY</key><string>{}</string>'),
+                               ('a.yml', 'ERROR_KEY: {}')]:
+            with self.subTest(path=path):
+                self.assertEqual(mask_source_with_lines(template.format(value), path),
+                                 (template.format(HIDDEN), (1,)))
+        for path, text in [('read.py', 'mode = os.getenv("STORAGE_KEY", "widgets")'),
+                           ('settings.yml', 'CACHE_KEY: widgets'),
+                           ('layout.ts', 'panes["SIDEBAR_KEY"]="sidebar"'),
+                           ('prefs.json', '{"PRIMARY_KEY":"widget"}')]:
+            self.assertEqual(mask_source_with_lines(text, path), (text, ()))

@@ -1,7 +1,8 @@
 """Literal values in call, comparison, command and address contexts."""
 import re
 
-from source_mask_expr import partners, sensitive
+from source_mask_expr import field_classifier, partners, sensitive
+from source_mask_formats import ENV_SPACE
 
 
 CALL_KEY = {"setheader", "addheader", "setitem", "set", "put", "append", "insert", "add",
@@ -71,9 +72,12 @@ def calls_and_comparisons(tokens, recognized, hide, opaque):
         if (v.lower().startswith("set") and sensitive(v[3:].lstrip("_")) or
                 v.lower() in ("create_secret","store_secret","save_secret","createpassword")):
             hide(arg.start,arg.end)
-        default = (v.lower() in ("define", "getenv") or v.lower() in ("fetch", "get")
-                   and i >= 2 and tokens[i-2].value.lower() in ("environ", "env"))
-        if (v.lower() in CALL_KEY or default) and sensitive(arg.value):
+        environment = (v.lower() == "getenv" or v.lower() in ("fetch", "get")
+                       and i >= 2 and tokens[i-2].value.lower() in ("environ", "env"))
+        if (environment or v.lower() in CALL_KEY or v.lower() == "define") and sensitive(arg.value, setting=environment):
+            if (environment and end+2 < len(tokens) and tokens[end+1].value in ("??", "||", "?:", "or")
+                    and tokens[end+2].quote):
+                hide(tokens[end+2].start, tokens[end+2].end)
             j = first+1
             while j < end and tokens[j].value.isspace():
                 j += 1
@@ -91,7 +95,7 @@ BYTE_NUMBER = re.compile(r"(?:[0-9]{1,3}|0[xX][0-9a-fA-F]{1,2})")
 URL = re.compile(r"""(?<![\w+.-])[a-zA-Z][\w+.-]*://[^\s"'\x60<>]*""")
 SEGMENT = re.compile(r"[^/?&#=]+")
 RAW_VALUE = re.compile(r"""(?:[=:\s>/?&#]|^)([A-Za-z0-9_-]{16,})(?=[\s'"\x60,;:=/?.<>#&}]|$)""")
-CONNECTION_FIELD = re.compile(r"(?:^|[;\s])([\w.-]+)=")
+CONNECTION_FIELD = re.compile(r"(?:^|[;\s])([\w.-]+)[ \t]*=[ \t]*")
 CONNECTION_END = re.compile(r"[^;]*")
 JSX = re.compile(r">([^<>{}]+)<")
 SHELL_LITERAL = re.compile(r"""(?:^|\s)(?:[A-Za-z_][\w]*)[ \t]*(?:[?:+]?=)[ \t]*([A-Za-z0-9_+/=-]{16,})(?=[\s;#]|$)""")
@@ -128,6 +132,7 @@ def addresses(text, opaque, hide):
 
 def opaque_contexts(text, path, tokens, comments, opaque, hide):
     """Long random values only in data positions. Never scan a program identifier as a value."""
+    field_name = field_classifier(path)
     data = path.endswith((".yaml",".yml",".properties",".ini",".cfg",".conf",".txt",".md",".rst"))
     shell = (path.endswith((".sh",".bash",".zsh",".mk")) or re.match(r"#![^\r\n]{0,192}\b(?:ba|da|z|k)?sh\b",text) or
              "makefile" in path.rsplit("/",1)[-1] or "dockerfile" in path.rsplit("/",1)[-1])
@@ -135,6 +140,10 @@ def opaque_contexts(text, path, tokens, comments, opaque, hide):
         for assignment in SHELL_LITERAL.finditer(text):
             if opaque(assignment[1]):
                 hide(*assignment.span(1))
+    if "dockerfile" in path.rsplit("/", 1)[-1]:
+        for assignment in ENV_SPACE.finditer(text):
+            if opaque(assignment[3]):
+                hide(*assignment.span(3))
     if path.endswith((".jsx",".tsx")):
         for node in JSX.finditer(text):
             for word in JSX_WORD.finditer(text,node.start(1),node.end(1)):
@@ -145,7 +154,7 @@ def opaque_contexts(text, path, tokens, comments, opaque, hide):
         if token.quote and "=" in v and (";" in v or " " in v):
             fields = list(CONNECTION_FIELD.finditer(v))
             for index, field in enumerate(fields):
-                if sensitive(field[1]):
+                if field_name(field[1]):
                     end = fields[index+1].start() if index+1 < len(fields) else len(v)
                     value = CONNECTION_END.match(v, field.end(), end)
                     hide(token.start+value.start(), token.start+value.end())

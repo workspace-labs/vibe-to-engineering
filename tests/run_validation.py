@@ -36,6 +36,7 @@ PORTABLE = (
     "test_important_files", "test_plan_important.PlanImportant", "test_read_source.ReaderOutput", "test_source_mask",
     "test_important_signal_priority", "test_readable_project", "test_mask_fix1.MaskFix", "test_mask_fix1.AdditionalMaskControls", "test_mask_fix1_work",
     "test_read_source_fix1.ReaderLimits", "test_plan_print_fix1", "test_mask_fix2_ordinary",
+    "test_mask_fix3_joined.JoinedMask", "test_mask_fix3_context.ContextCorrections",
     "test_final_fingerprint.FinalFingerprint", "test_secret_folder_links.FolderCoverage",
 )
 

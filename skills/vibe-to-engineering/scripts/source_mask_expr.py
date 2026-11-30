@@ -15,7 +15,7 @@ class Token(NamedTuple):
 
 TOKEN = re.compile(r"""//|--|/\*|===|!==|:=|=>|==|!=|<=|>=|\.=|<<|\+=|\?\?|\|\||\?:|->|[a-zA-Z_$][\w$]*|[0-9][\w]*|'''|""" +
                    '"""' + r"""|['"`]|\r\n|\r|\n|[^\s]""")
-INTERPOLATED = re.compile(r"\$\{?([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\}")
+INTERPOLATED = re.compile(r"(?:[$#]?\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*))")
 NAME = re.compile(r"[a-zA-Z_$][\w$]*\Z")
 BRACKETS = {"(": ")", "[": "]", "{": "}"}
 BREAK = {"\n", "\r", "\r\n"}
@@ -32,7 +32,20 @@ META = re.compile(r"(?:^|_)(?:verify|check|is|has|can|use|get|load|read|fetch|va
 CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
 
-def sensitive(name):
+# Uppercase source constants also name storage slots, UI fields and cache entries.
+# Credential terms and common service names can occur anywhere in a compound key name.
+KEY_WORDS = frozenset("""
+    api access auth authorization certificate credential credentials encryption license
+    master passwd password passphrase passcode pwd private public psk salt hmac oauth jwt bearer
+    secret secrets session sign signing token tokens service client anon publishable
+    app ssh smtp mailgun mailjet sendgrid postmark resend mailchimp stripe paypal square braintree adyen razorpay
+    mapbox maps googlemaps maptiler tomtom google openai anthropic gemini huggingface cohere mistral groq
+    openrouter deepseek aws amazon azure gcp
+    digitalocean cloudflare firebase supabase twilio slack github gitlab
+""".split())
+
+
+def sensitive(name, setting=False):
     if len(name) > 256:
         return False
     leaf = name.rsplit(".", 1)[-1].strip().strip("$")
@@ -42,7 +55,22 @@ def sensitive(name):
         base = QUALIFIER.sub("", base)
     if META.search(snake) or PUBLIC_KEYS.search(base):
         return False
-    return bool(SUFFIX.search(base) or leaf.isupper() and base.endswith("_key"))
+    if leaf.isupper() and base.endswith("_key"):
+        return setting or not KEY_WORDS.isdisjoint(base[:-4].split("_"))
+    return bool(SUFFIX.search(base))
+
+
+def setting_sensitive(name):
+    return sensitive(name, setting=True)
+
+
+def field_classifier(path):
+    basename = path.rsplit("/", 1)[-1]
+    if (path.endswith((".yaml", ".yml", ".ini", ".cfg", ".conf", ".properties", ".toml", ".json",
+                       ".env", ".config", ".plist", ".xml", ".mk", ".txt", ".md", ".rst")) or basename.startswith(".env.")
+            or "dockerfile" in basename or "makefile" in basename):
+        return setting_sensitive
+    return sensitive
 
 
 def tokenize(text, path):
@@ -177,12 +205,13 @@ def bindings(text, path, suspicious, assembled, hide):
     tokens, comments = tokenize(text, path)
     # Continuation operators bind across physical lines in these expression languages.
     if path.endswith((".js", ".jsx", ".ts", ".tsx", ".php", ".java", ".rs", ".kt", ".cs")):
-        infix = {"?", ":", ".", "+", ".=", "+=", "&", "<<"}
+        infix = {"?", "??", ":", ".", "+", ".=", "+=", "&", "<<"}
         tokens = [t for i,t in enumerate(tokens)
                   if t.quote or t.value not in BREAK or not (i and tokens[i-1].value in infix or
                                                               i+1 < len(tokens) and tokens[i+1].value in infix)]
     significant = [t for t in tokens if t.quote or t.value not in BREAK]
-    field_literals(significant, sensitive, suspicious, hide, max(32768, 20*len(text)), TOO_COMPLEX)
+    field_name = field_classifier(path)
+    field_literals(significant, field_name, suspicious, hide, max(32768, 20*len(text)), TOO_COMPLEX)
     if path.endswith(".py"):
         adjacent_strings(significant, suspicious, hide)
     pairs = partners(tokens)
@@ -242,7 +271,7 @@ def bindings(text, path, suspicious, assembled, hide):
             continue
         else:
             continue
-        if not lhs or len(lhs) > 256 or not (NAME.fullmatch(lhs.lstrip("$")) or sensitive(lhs)):
+        if not lhs or len(lhs) > 256 or not (NAME.fullmatch(lhs.lstrip("$")) or field_name(lhs)):
             continue
         start = i + 1
         while start < n and tokens[start].value in BREAK:
@@ -250,7 +279,12 @@ def bindings(text, path, suspicious, assembled, hide):
         end = ends[start]
         # Check only top-level fallback branches. Arguments inside checkRole(...) and
         # selectors in env["API_KEY"] never become source definitions to trace.
-        key = sensitive(lhs)
+        indexed_env = (prev.value == "]" and i >= 4 and tokens[i-3].value == "["
+                       and tokens[i-4].value.lower() in ("env", "environ"))
+        env_assignment = (indexed_env or i >= 2 and tokens[i-2].value.lower() in ("export", "set", "env", "arg")
+                          or i >= 3 and tokens[i-2].value == "." and tokens[i-3].value.lower() in ("env", "environ"))
+        named_key = field_name(lhs) or env_assignment and setting_sensitive(lhs)
+        key = named_key
         fallback = None
         conditional = False
         cursor = start
@@ -267,11 +301,14 @@ def bindings(text, path, suspicious, assembled, hide):
             if not item.quote and item.value in ("??", "||", "?:", "or"):
                 fallback = cursor + 1
             if fallback is None:
-                if (item.quote or NAME.fullmatch(item.value)) and sensitive(item.value):
-                    key = True
+                if item.quote or NAME.fullmatch(item.value):
+                    env_member = (cursor >= start + 2 and tokens[cursor-1].value == "."
+                                  and tokens[cursor-2].value.lower() in ("env", "environ"))
+                    if field_name(item.value) or env_member and setting_sensitive(item.value):
+                        key = True
                 if (cursor > start and item.value in ("[", "(") and cursor+1 < end and tokens[cursor+1].quote
                         and tokens[cursor-1].value.lower() in ("env","environ","getenv","getenvironmentvariable")
-                        and sensitive(tokens[cursor+1].value)):
+                        and setting_sensitive(tokens[cursor+1].value)):
                     key = True
             cursor = max(cursor, pairs.get(cursor,cursor)) + 1
         expr = literal_expression(tokens,fallback if fallback is not None else start,end,pairs)
@@ -279,7 +316,7 @@ def bindings(text, path, suspicious, assembled, hide):
             continue
         name = lhs.lstrip("$")
         definitions[name].append(expr)
-        if sensitive(lhs) or fallback is not None and key:
+        if named_key or fallback is not None and key:
             jobs.append(expr)
         if expr.joined:
             candidates.append(expr)

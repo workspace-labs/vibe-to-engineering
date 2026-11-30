@@ -104,3 +104,22 @@ class SignalPriority(unittest.TestCase):
                 _, row = from_source(path, source)
                 self.assertEqual(row["area"], expected)
                 self.assertIn("(line 4)", row["reason"])
+
+    def test_unverified_tls_factory_references_are_inspection_leads(self):
+        for path, source, line in [
+            ("plain.py", "ssl._create_default_https_context = ssl._create_unverified_context", 1),
+            ("adapter.py", "ctx_factory = (\n    tls._create_unverified_context\n)", 2),
+            ("other.py", "factory = _create_unverified_context  # selected factory", 1),
+        ]:
+            with self.subTest(path=path):
+                result = from_source(path, source)
+                self.assertIsNotNone(result)
+                self.assertEqual(result[1]["area"], "App and browser settings")
+                self.assertIn("(line %d)" % line, result[1]["reason"])
+        for source in ['# ssl._create_unverified_context', 'message = "ssl._create_unverified_context"',
+                       'factory = ssl._create_unverified_context_copy']:
+            self.assertIsNone(from_source('plain.py', source))
+
+    def test_ordinary_storage_key_is_not_ranked_as_a_possible_key(self):
+        for name, quote in [('SIDEBAR_KEY', '"'), ('DRAFTS_KEY', "'"), ('ERROR_KEY', '"')]:
+            self.assertIsNone(from_source('panes.js', 'const %s = %swidgets%s;' % (name, quote, quote)))

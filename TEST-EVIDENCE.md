@@ -1,5 +1,14 @@
 # Skill validation evidence
 
+## Source reading and important files, Round 2 Fix 3 — 2026-12-01
+
+- On macOS arm64, Apple Python 3.9.6 and Homebrew Python 3.12.14 each passed **363/363 portable methods** across all 47 required groups. The reviewed parent passed 352/352 on each interpreter. All 20 governed wording fingerprints matched.
+- Of 744 discovered native methods, the sandbox ran 740. **733 passed, six methods failed and one errored**, with zero skips among the selected methods. The six Chrome-dependent failures produced 11 failure records. A local socket bind was denied. The same seven methods produced the same failures and error on the reviewed parent. Four differential methods await the pinned readers.
+- Thirteen new methods produced 68 failing assertions or subcases on the parent and passed on this candidate. The reported masking forms were checked through line ranges, search guesses, context and mapped names. The ordinary constants and reference-only headers in the priority fixtures produced no possible-key rows.
+- On each of four revisions, 78 forms were tried with 1,500 fixed-seed synthetic values per form. On this candidate 77 forms showed no private fragments. The quoted 40-character slash/plus alphabet showed fragments in 10 trials. All ten values began with a slash. Neither the initial comparison revision nor the reviewed parent hid a private four-character fragment newly shown here in the 117,000 random trials or the separate 6,165 labelled instances.
+- The reader preserved all 30 ordinary files and 3,498 lines. The public Python set flagged 43/504 files and the public npm set flagged 3/108, with zero refusals. The three inspection banks found 116/116, 91/91 and 161/161 expected areas and listed 1/50, 0/48 and 0/52 harmless controls. The repeated 161-row inventory matched the published manifest in order.
+- Both interpreters read all five large ordinary fixtures, up to 256 KiB. Each read 36 of 64 slow inputs and refused 28 at the established work limit. The slowest input took 1.431 seconds or less. Fresh synthetic 305-row and two-row plans and manifests matched the parent byte for byte. Historical sample hashes, the blind project copies, Windows, Ubuntu and physical printing were outside this run.
+
 ## Source reading and important files, Round 2 Fix 2 — 2026-11-30
 
 - On macOS arm64, Apple Python 3.9.6 and Homebrew Python 3.12.14 each passed **352/352** portable methods across 45 required groups, with zero errors or skips. All 20 governed wording fingerprints matched.

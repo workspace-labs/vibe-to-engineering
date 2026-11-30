@@ -1,4 +1,10 @@
-# Latest update — 2026-11-30
+# Latest update — 2026-12-01
+
+## Source reading and important files, Round 2 Fix 3
+
+The **0.8.0-dev** reader now hides the reported joined strings, split environment defaults, connection-string passwords, Docker values and curl credentials. Ordinary storage keys, header templates, JSX variable references and prose about Bearer authentication remain readable. Inspection also lists Python’s unverified TLS factory when code assigns it to a setting.
+
+Both requested Python versions passed 363 portable tests. Of 78 forms tried with 1,500 values each, 77 had zero exposures. Ten slash-leading values remained visible in the last form. The three important-file banks found every expected example. [Fix 3 validation](TEST-EVIDENCE.md)
 
 ## Source reading and important files, Round 2 Fix 2
 

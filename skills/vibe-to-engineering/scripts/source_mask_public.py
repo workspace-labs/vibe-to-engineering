@@ -1,8 +1,16 @@
 """Token positions containing module paths, access-rule expressions or dependency versions."""
+import re
+
 from source_mask_expr import BREAK, partners
 
 RULE_CALLS = {'preauthorize','postauthorize','secured','rolesallowed'}
 DEPENDENCIES = {'dependencies','devDependencies','peerDependencies','optionalDependencies','overrides','resolutions'}
+
+NAME = r"[A-Za-z_$][\w$]*"
+MEMBER = NAME + r"(?:(?:\.|\?\.)" + NAME + r")*(?:\(\))?"
+SCHEME = r"(?:Bearer|Basic|Token)[ \t]+"
+JS_HEADER = re.compile(SCHEME + r"\$\{\s*" + MEMBER + r"(?:\s*(?:\?\?|\|\|)\s*" + MEMBER + r")*\s*\}", re.I)
+PY_HEADER = re.compile(SCHEME + r"\{[ \t]*" + MEMBER + r"(?:[ \t]+or[ \t]+" + MEMBER + r")*[ \t]*\}", re.I)
 
 
 def public_literals(tokens, path, suspicious):
@@ -14,6 +22,9 @@ def public_literals(tokens, path, suspicious):
             continue
         previous = code[i-1].value.lower() if i else ''
         caller = code[i-2].value.lower() if i >= 2 else ''
+        if (t.quote == "`" and JS_HEADER.fullmatch(t.value) or
+                path.endswith(".py") and previous in {"f", "rf", "fr"} and PY_HEADER.fullmatch(t.value)):
+            exempt.add((t.start, t.end))
         if (previous in {'import','from','policy'} or previous == '(' and
                 caller in RULE_CALLS | {'import','require','forname','loadclass','import_module'}):
             exempt.add((t.start,t.end))

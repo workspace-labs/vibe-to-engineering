@@ -53,7 +53,7 @@ STRONG = {
     "App and browser settings": forms(
         r"[\w.]~\[~[\"'](?:CORS_ALLOW_ALL_ORIGINS|NODE_TLS_REJECT_UNAUTHORIZED)[\"']~\]",
         r"\b(?:CORS_ALLOW_ALL_ORIGINS|NODE_TLS_REJECT_UNAUTHORIZED)\b",
-        r"@(?:CrossOrigin|csrf_exempt)\b", r"\b_create_unverified_context~\(",
+        r"@(?:CrossOrigin|csrf_exempt)\b", r"\b_create_unverified_context\b",
         r"\bcsrf~\(~\)~\.~disable~\("),
 }
 
