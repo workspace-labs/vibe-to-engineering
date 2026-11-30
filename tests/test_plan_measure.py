@@ -1,4 +1,5 @@
 """Plan measurements of saved files, using synthetic metadata and working files."""
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import sys
@@ -15,6 +16,24 @@ from migration_measure import FileMeasure
 from plan_changes import PlanError
 import plan_measure
 import plan_file_reader
+
+
+@contextmanager
+def forbid_file_opens(*files):
+    """Observe actual file descriptors, including aliases with a different spelling."""
+    protected = {(info.st_dev, info.st_ino) for info in map(os.stat, files)}
+    real_open = os.open
+
+    def observed(*args, **kwargs):
+        fd = real_open(*args, **kwargs)
+        opened = os.fstat(fd)
+        if (opened.st_dev, opened.st_ino) in protected:
+            os.close(fd)
+            raise AssertionError("opened a protected inode")
+        return fd
+
+    with patch.object(os, "open", observed):
+        yield
 
 
 class PlanProtection(unittest.TestCase):
@@ -97,7 +116,7 @@ class WorkingMeasurements(unittest.TestCase):
             index.return_value.stdout = records.encode()
             self.assertEqual(self.measure("copy", "normal", ignored=(".env",), git=True)[b"copy"].kind, "secret file")
 
-    def test_missing_unreadable_and_external_hard_link_fail_without_contents(self):
+    def test_missing_and_unreadable_stop_but_an_unknown_hard_link_counts(self):
         with self.assertRaisesRegex(PlanError, "cannot"):
             self.measure("absent")
         file = self.write("ordinary", b"unprintable fixture")
@@ -106,28 +125,28 @@ class WorkingMeasurements(unittest.TestCase):
             self.measure("ordinary")
         self.assertNotIn("unprintable fixture", str(refusal.exception))
         os.link(file, self.project / "unknown-alias")
-        with self.assertRaisesRegex(PlanError, "hard link"):
-            self.measure("ordinary")
+        self.assertEqual(self.measure("ordinary")[b"ordinary"], FileMeasure("text", 1))
 
-    def test_equal_size_untracked_content_refused_without_opening_and_distinct_size_counts(self):
-        self.write("private.key", b"synthetic")
+    def test_separate_untracked_files_count_with_equal_or_different_sizes(self):
+        secret = self.write("private.key", b"synthetic")
         for data in (b"synthetic", b"different"):
             with self.subTest(same=data == b"synthetic"):
                 self.write("ordinary", data)
-                with patch.object(plan_file_reader, "read_bytes", side_effect=AssertionError("unexpected read")), \
-                        self.assertRaisesRegex(PlanError, "shared content"):
-                    self.measure("ordinary", "private.key")
+                with forbid_file_opens(secret):
+                    result = self.measure("ordinary", "private.key")
+                self.assertEqual(result[b"ordinary"], FileMeasure("text", 1))
+                self.assertEqual(result[b"private.key"], FileMeasure("secret file", 0))
         self.write("ordinary", b"line one\nline two")
         self.assertEqual(self.measure("ordinary", "private.key")[b"ordinary"], FileMeasure("text", 2))
 
-    def test_stale_differing_index_entries_cannot_clear_equal_size_current_files(self):
-        self.write("private.key", b"fixture")
+    def test_stale_differing_index_entries_do_not_exclude_separate_ordinary_files(self):
+        secret = self.write("private.key", b"fixture")
         self.write("plain", b"fixture")
-        with patch.object(plan_measure, "git") as index, \
-                patch.object(plan_file_reader, "read_bytes", side_effect=AssertionError("unexpected read")), \
-                self.assertRaisesRegex(PlanError, "shared content"):
+        with patch.object(plan_measure, "git") as index, forbid_file_opens(secret):
             index.return_value.stdout = b"100644 A 0\tprivate.key\0" b"100644 B 0\tplain\0"
-            self.measure("plain", "private.key", git=True)
+            result = self.measure("plain", "private.key", git=True)
+        self.assertEqual(result[b"plain"], FileMeasure("text", 1))
+        self.assertEqual(result[b"private.key"], FileMeasure("secret file", 0))
 
     def test_changes_and_swaps_during_read_refused(self):
         file = self.write("folder/ordinary", b"first")
@@ -148,7 +167,7 @@ class WorkingMeasurements(unittest.TestCase):
                     self.assertRaisesRegex(PlanError, "changed|cannot"):
                 self.measure("folder/ordinary")
 
-    def test_link_in_parent_and_secret_link_outside_fail_before_any_file_is_opened(self):
+    def test_parent_link_stops_and_outside_secret_link_keeps_its_link_label(self):
         with tempfile.TemporaryDirectory() as other:
             outside = Path(other)
             (outside / "leaf").write_bytes(b"never")
@@ -157,8 +176,7 @@ class WorkingMeasurements(unittest.TestCase):
                 with self.assertRaisesRegex(PlanError, "cannot|link"):
                     self.measure("bad/leaf")
                 (self.project / ".env").symlink_to(outside / "leaf")
-                with self.assertRaisesRegex(PlanError, "outside"):
-                    self.measure(".env")
+                self.assertEqual(self.measure(".env")[b".env"], FileMeasure("symbolic link", 0))
 
 
 @unittest.skipUnless(sys.platform == "darwin", "the supported plan helper runs on macOS")
@@ -219,8 +237,7 @@ class PlanMeasurementCLI(unittest.TestCase):
                     self.assertRaisesRegex(PlanError, "changed|cannot"):
                 plan_trees.build_plan(project, [])
 
-    def test_removed_index_secret_still_protects_a_working_ignore_rule(self):
-        import checkpoint
+    def test_removed_index_secret_allows_git_ignore_rules_and_protects_equal_index_blob(self):
         import plan_trees
         with tempfile.TemporaryDirectory() as temp:
             project = Path(temp).resolve()
@@ -230,9 +247,11 @@ class PlanMeasurementCLI(unittest.TestCase):
                 path.write_bytes(b"synthetic-ignored-file\n")
             subprocess.run(["git", "add", "--", secret.name, rule.name], cwd=project, check=True)
             secret.unlink()
-            with patch.object(checkpoint, "current_inventory_view", side_effect=AssertionError("Git survey called")), \
-                    self.assertRaisesRegex(PlanError, "ignore rule shares a protected Git object"):
-                plan_trees.build_plan(project, [])
+            (project / "synthetic-ignored-file").write_bytes(b"fixture")
+            with forbid_file_opens(rule):
+                page = plan_trees.build_plan(project, [])
+            self.assertIn("synthetic-ignored-file</td><td>[ignored]", page)
+            self.assertIn('.gitignore</td><td>unchanged</td><td class="num">secret file</td>', page)
 
     def test_repository_info_exclude_alias_refused_before_git_consults_rules(self):
         import checkpoint
@@ -323,3 +342,185 @@ class PlanMeasurementCLI(unittest.TestCase):
                 with patch.object(plan_file_reader.ProjectReader, "verify", change), \
                         self.assertRaisesRegex(PlanError, "changed|appeared"):
                     plan_trees.build_plan(project, [])
+
+    def cli_project(self, ignores, files):
+        project = self.home / "project"
+        project.mkdir()
+        subprocess.run(["git", "init", "-q", str(project)], check=True)
+        (project / ".gitignore").write_text(ignores, encoding="utf-8")
+        for relative, data in files.items():
+            path = project / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        subprocess.run(["git", "add", "-A"], cwd=project, check=True)
+        return project
+
+    def cli(self, project, *options):
+        return subprocess.run([sys.executable, "-IB", str(SCRIPTS / "plan_trees.py"),
+                               "--project", str(project), *options], input="[]", text=True,
+                              capture_output=True, timeout=15)
+
+    def check_cli_counts(self, project, rows, files, lines):
+        done = self.cli(project)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        for name, count in rows.items():
+            row = ('<td class="path">%s</td><td>unchanged</td><td class="num">%s</td>'
+                   '<td class="num">%s</td>' % (name, count, count))
+            self.assertTrue(row in done.stdout, "wrong line counts for " + name)
+        cover = '<th>Before (measured)</th><td class="num">%d</td><td class="num">%d</td>' % (files, lines)
+        self.assertTrue(cover in done.stdout, "wrong measured project total")
+        return done.stdout
+
+    def test_p1_equal_size_ignored_secret_and_unrelated_saved_note(self):
+        project = self.cli_project(".env\n", {".env": b"KEY=abcdefgh\n", "notes.md": b"hello world.\n"})
+        self.check_cli_counts(project, {"notes.md": 1, ".gitignore": 1}, files=2, lines=2)
+
+    def test_p2_package_store_hard_link_to_ignored_nested_ignore_file(self):
+        project = self.cli_project("node_modules/\n", {"notes.md": b"a\nb\n"})
+        store = self.home / "store-file"
+        store.write_bytes(b"dist\n")
+        rule = project / "node_modules/.pnpm/x@1/node_modules/x/.gitignore"
+        rule.parent.mkdir(parents=True)
+        os.link(store, rule)
+        self.check_cli_counts(project, {"notes.md": 2, ".gitignore": 1}, files=2, lines=3)
+
+    def test_p3_ignored_package_rule_and_secret_have_same_size(self):
+        project = self.cli_project("node_modules/\n.env\n", {".env": b"K=12\n", "notes.md": b"a\nb\n"})
+        rule = project / "node_modules/x/.gitignore"
+        rule.parent.mkdir(parents=True)
+        rule.write_bytes(b"dist\n")
+        self.check_cli_counts(project, {"notes.md": 2, ".gitignore": 2}, files=2, lines=4)
+
+    def test_p4_git_uses_ordinary_symlink_at_default_global_ignore_location(self):
+        project = self.cli_project("", {"notes.md": b"a\nb\n"})
+        (project / "global.tmp").write_bytes(b"ignored")
+        ordinary = self.home / "ordinary-rules"
+        ordinary.write_bytes(b"global.tmp\n")
+        default = self.home / ".config/git/ignore"
+        default.parent.mkdir(parents=True)
+        default.symlink_to(ordinary)
+        with patch.dict(os.environ, {"XDG_CONFIG_HOME": ""}):
+            page = self.check_cli_counts(project, {"notes.md": 2, ".gitignore": 0}, files=2, lines=2)
+        self.assertIn("global.tmp</td><td>[ignored]", page)
+
+    def test_p5_ignored_secret_symlink_to_outside_file(self):
+        project = self.cli_project(".env\n", {"notes.md": b"a\nb\n"})
+        outside = self.home / "outside"
+        outside.write_bytes(b"synthetic outside\n")
+        (project / ".env").symlink_to(outside)
+        page = self.check_cli_counts(project, {"notes.md": 2, ".gitignore": 1}, files=2, lines=3)
+        self.assertIn(".env</td><td>[ignored]", page)
+
+    def test_p6_empty_package_initializer_with_empty_ignored_secret(self):
+        project = self.cli_project(".env\n", {"pkg/__init__.py": b"", ".env": b""})
+        self.check_cli_counts(project, {"pkg/__init__.py": 0, ".gitignore": 1}, files=2, lines=1)
+
+    def test_tracked_empty_blob_separate_empty_file_and_empty_hard_link(self):
+        import plan_trees
+        project = self.cli_project("", {"private.key": b"", "ordinary.txt": b""})
+        os.link(project / "private.key", project / "ordinary-link")
+        with forbid_file_opens(project / "private.key"):
+            page = plan_trees.build_plan(project, [])
+        for name, count in (("private.key", "secret file"), ("ordinary-link", "secret file"), ("ordinary.txt", "0")):
+            self.assertIn('%s</td><td>unchanged</td><td class="num">%s</td>' % (name, count), page)
+
+    def test_forbidden_inodes_at_root_in_ignored_directory_at_link_endpoints_and_in_index(self):
+        import plan_trees
+        project = self.cli_project("ignored/\n", {"private.key": b"shared index object\n",
+                                                  "indexed-twin": b"shared index object\n"})
+        (project / ".env").write_bytes(b"root fixture\n")
+        os.link(project / ".env", project / "root-alias")
+        ignored = project / "ignored"
+        ignored.mkdir()
+        (ignored / ".env").write_bytes(b"hidden fixture\n")
+        os.link(ignored / ".env", project / "hidden-alias")
+        (project / "local-end").write_bytes(b"link fixture\n")
+        (project / "local.key").symlink_to("local-end")
+        external = self.home / "outside"
+        external.write_bytes(b"outside fixture\n")
+        (project / "outside.key").symlink_to(external)
+        os.link(external, project / "outside-alias")
+        protected = [".env", "root-alias", "hidden-alias", "local-end", "outside-alias",
+                     "private.key", "indexed-twin"]
+        with forbid_file_opens(*(project / name for name in protected)):
+            page = plan_trees.build_plan(project, [])
+        for name in protected:
+            self.assertIn('%s</td><td>unchanged</td><td class="num">secret file</td>' % name, page)
+        for name in ("local.key", "outside.key"):
+            self.assertIn('%s</td><td>unchanged</td><td class="num">symbolic link</td>' % name, page)
+
+    def test_unresolved_secret_links_remain_links(self):
+        project = self.cli_project("", {"notes.md": b"one\ntwo\n"})
+        (project / "absent.key").symlink_to("missing")
+        (project / "loop.key").symlink_to("ordinary-link")
+        (project / "ordinary-link").symlink_to("loop.key")
+        self.check_cli_counts(project, {"absent.key": "symbolic link", "loop.key": "symbolic link",
+                                        "ordinary-link": "symbolic link", "notes.md": 2}, files=5, lines=2)
+
+    def test_unreadable_saved_file_error_names_only_its_displayed_path(self):
+        project = self.cli_project("", {"HiddenName/data.txt": b"fictional body\n"})
+        filename = project / "HiddenName/data.txt"
+        names = self.home / "names.json"
+        names.write_text('{"HiddenName": "private-folder"}', encoding="utf-8")
+        filename.chmod(0)
+        self.addCleanup(filename.chmod, 0o600)
+        for options, shown in (((), "HiddenName/data.txt"), (("--name-map", str(names)), "private-folder/data.txt")):
+            with self.subTest(shown=shown):
+                done = self.cli(project, *options)
+                self.assertEqual(done.returncode, 1)
+                self.assertFalse(done.stdout)
+                self.assertIn(shown, done.stderr)
+                self.assertNotIn("fictional body", done.stderr)
+                self.assertNotIn(str(project), done.stderr)
+                if options:
+                    self.assertNotIn("hiddenname", done.stderr.lower())
+
+    def test_disappearing_saved_file_is_named_even_when_git_omits_it(self):
+        import checkpoint
+        import plan_trees
+        from private_names import NameMap
+
+        project = self.cli_project("", {"HiddenName/data.txt": b"fixture\n"})
+        file = project / "HiddenName/data.txt"
+        survey = checkpoint.survey
+
+        def remove_then_survey(*args):
+            file.unlink()
+            found = survey(*args)
+            self.assertNotIn(b"HiddenName/data.txt", found.files)
+            return found
+
+        with patch.object(checkpoint, "survey", remove_then_survey), self.assertRaises(PlanError) as refusal:
+            plan_trees.build_plan(project, [], NameMap({"HiddenName": "private-folder"}))
+        self.assertIn("private-folder/data.txt", str(refusal.exception))
+        self.assertNotIn("HiddenName", str(refusal.exception))
+
+    def test_mapped_file_disappearing_during_admission_or_git_survey_is_named(self):
+        import checkpoint
+        import plan_trees
+        from private_names import NameMap
+
+        project = self.cli_project("", {"HiddenName/data.txt": b"fixture\n"})
+        file = project / "HiddenName/data.txt"
+        listdir = os.listdir
+        walk_disk = checkpoint.walk_disk
+
+        def remove_after_listing(folder):
+            names = listdir(folder)
+            if "data.txt" in names:
+                file.unlink()
+            return names
+
+        def remove_after_walk(root):
+            inventory = walk_disk(root)
+            file.unlink()
+            return inventory
+
+        for phase, removal in (("admission", patch.object(os, "listdir", remove_after_listing)),
+                               ("survey", patch.object(checkpoint, "walk_disk", remove_after_walk))):
+            with self.subTest(phase=phase):
+                file.write_bytes(b"fixture\n")
+                with removal, self.assertRaises(PlanError) as refusal:
+                    plan_trees.build_plan(project, [], NameMap({"HiddenName": "private-folder"}))
+                self.assertIn("private-folder/data.txt", str(refusal.exception))
+                self.assertNotIn("HiddenName", str(refusal.exception))

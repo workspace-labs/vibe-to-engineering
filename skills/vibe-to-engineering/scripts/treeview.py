@@ -2,8 +2,8 @@
 from collections import namedtuple
 from html import escape
 
-def plural(count, one, many):
-    return "%d %s" % (count, one if count == 1 else many)
+def plural(count, one, many, count_format="d"):
+    return format(count, count_format) + " " + (one if count == 1 else many)
 
 
 MARKS = {"ignored": "[ignored]", "nested": "[nested repository]", "state": "[the skill's own folder]"}
@@ -36,7 +36,8 @@ def html_text(value):
     return escape(value).replace("{", "&#123;").replace("}", "&#125;")
 
 
-def layout(saved, depth=None, full=True, ignored=(), nested=(), state_dir=None, names=None, fold_only=None):
+def layout(saved, depth=None, full=True, ignored=(), nested=(), state_dir=None, names=None, fold_only=None,
+           count_format="d"):
     """Build rows once for terminal, HTML or table use. Path keys retain the inventory's original bytes."""
     root = {}
     repos = set(nested or ()) | {rel for rel in ignored or () if rel.endswith(b"/")}
@@ -76,7 +77,8 @@ def layout(saved, depth=None, full=True, ignored=(), nested=(), state_dir=None, 
             found = count(child)
             if (found["ignored"] and not (found["saved"] or found["nested"])
                     and (fold_only is None or rel in fold_only)):
-                rows.append(Row(line, rel, "folded", "[ignored — %s]" % plural(found["ignored"], "file", "files")))
+                rows.append(Row(line, rel, "folded",
+                                "[ignored — %s]" % plural(found["ignored"], "file", "files", count_format)))
             elif depth is not None and level >= depth:
                 counts = [plural(found["saved"], "file", "files")] + (
                     ["%d ignored" % found["ignored"]] if found["ignored"] else []) + (
@@ -90,16 +92,17 @@ def layout(saved, depth=None, full=True, ignored=(), nested=(), state_dir=None, 
     return rows
 
 
-def inventory_summary(saved, ignored, nested, rows):
+def inventory_summary(saved, ignored, nested, rows, count_format="d"):
     if ignored is None or nested is None:
         return ("%s saved — this checkpoint did not record which files git ignored or which nested repositories "
-                "there were" % plural(len(saved), "file", "files"))
+                "there were" % plural(len(saved), "file", "files", count_format))
     repos = set(nested) | {rel for rel in ignored if rel.endswith(b"/")}
     folded = sum(row.kind == "folded" for row in rows)
-    return "%s saved · %d ignored%s · %s" % (
-        plural(len(saved), "file", "files"), sum(not rel.endswith(b"/") for rel in ignored),
-        " (%s)" % plural(folded, "folder", "folders") if folded else "",
-        plural(len(repos), "nested repository", "nested repositories"))
+    return "%s saved · %s ignored%s · %s" % (
+        plural(len(saved), "file", "files", count_format),
+        format(sum(not rel.endswith(b"/") for rel in ignored), count_format),
+        " (%s)" % plural(folded, "folder", "folders", count_format) if folded else "",
+        plural(len(repos), "nested repository", "nested repositories", count_format))
 
 
 def html_rows(rows, marks):

@@ -1,5 +1,13 @@
 # Latest update — 2026-11-30
 
+## Folder lines and access, Round 1 Fix 1
+
+The **0.8.0-dev** plan counts separate ordinary files, including empty files and files with extra hard links. It identifies secret aliases before counting and uses the owner’s displayed filename when measurement fails.
+
+New plans accept line ranges in source citations. The folder page explains which rows add up, and the access page explains what each result means. Large counts use commas. A change can now read “-1 to +5”. Earlier plans keep their original form.
+
+Both Python versions passed 300 portable tests. Of 639 native tests run, 635 passed and four print checks failed inside the sandbox. Independent printing and the real-project recount are pending. [Fix 1 validation](TEST-EVIDENCE.md)
+
 ## Folder lines and access, Round 1
 
 The **0.8.0-dev** plan helper measures saved text, carries estimates through file and folder totals, and fills the sizes for mapped outputs. Each folder shows direct and inclusive lines. Plans now include a source-reading report on access to private data and privileged actions. Earlier approved plans use their original form when reprinted.

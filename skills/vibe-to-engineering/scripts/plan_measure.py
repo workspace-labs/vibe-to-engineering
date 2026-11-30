@@ -1,5 +1,4 @@
 """Measure saved working files for the plan without opening protected files or following links."""
-from collections import Counter
 from fnmatch import fnmatchcase
 import os
 from pathlib import Path
@@ -10,6 +9,7 @@ from gitrun import git
 from migration_measure import FileMeasure, measure_text
 from plan_changes import PlanError, path_key
 from plan_file_reader import ProjectReader, identity
+from treeview import display_path
 from watched import SECRET_FILES
 
 
@@ -58,55 +58,49 @@ def configured_excludes(project, git_project):
     return [root / path for root in roots]
 
 
-def check_ignore_rules(project, reader, rules, secret_paths):
-    """Screen working rule files and the repository's info/exclude before Git uses them."""
-    # --stage on its own lists index entries without consulting ignore rules or
-    # opening a working file. The include_ignored branch retains sparse-index
-    # protection and avoids is_git_project's usual check-ignore query.
-    rule_info = [reader.remember(path) for path in rules]
+def secret_identities(reader):
+    """Include secret names in ignored folders and any endpoint their links identify."""
+    protected = set()
+    for path, original in reader.files.items():
+        if is_secret(path) and not stat.S_ISDIR(original.st_mode):
+            with reader.measuring(path):
+                info = reader.remember(path)
+                protected.add(identity(info))
+                if stat.S_ISLNK(info.st_mode):
+                    endpoint = reader.link_target(path)
+                    if endpoint is not None:
+                        protected.add(endpoint)
+    return protected
+
+
+def check_ignore_rules(project, rules, protected, names):
+    """Before Git consults ignore rules, detect known physical aliases using metadata alone."""
     git_project = is_git_project(project, include_ignored=True)
-    outside_rules = configured_excludes(project, git_project)
-    indexed = set()
+    rule_paths = [project / os.fsdecode(name) for name in rules] + configured_excludes(project, git_project)
     if git_project:
-        listing = git(["ls-files", "--stage", "-z"], cwd=project, quiet=True).stdout
-        indexed = {path_key(p) for p in index_protection(listing, secret_paths)}
-        if any(path_key(path) in indexed for path in rules):
-            raise PlanError("an ignore rule shares a protected Git object; cannot safely read it")
-        # Use the common repository's actual file even in a linked worktree. Only
-        # inspect its metadata, with the same directory-component no-follow rule.
         raw = git(["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
                   cwd=project, quiet=True).stdout
         path = Path(os.fsdecode(raw[:-1]))
         if not raw.endswith(b"\n") or not path.is_absolute():
             raise PlanError("cannot identify the repository's exclude file")
-        outside_rules.append(path)
-        secret_paths.update(p for p in reader.files if path_key(p) in indexed)
-    for path in outside_rules:
-        if path == Path(os.devnull):
-            continue
-        if not path.is_absolute() or ".." in path.parts or is_secret(os.fsencode(path)):
-            raise PlanError("the Git excludes file is protected or its location cannot be verified")
-        if project in path.parents and path_key(os.fsencode(path.relative_to(project))) in indexed:
-            raise PlanError("the Git excludes file shares a protected Git object")
+        rule_paths.append(path)
+    for path in rule_paths:
         try:
-            info = ProjectReader(Path(path.anchor)).remember(os.fsencode(path.relative_to(path.anchor)))
-        except FileNotFoundError:
-            pass
-        else:
-            rule_info.append(info)
-    sizes = {reader.files[p].st_size for p in secret_paths if stat.S_ISREG(reader.files[p].st_mode)}
-    for info in rule_info:
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size in sizes:
-            raise PlanError("an ignore rule file may be linked or share protected content; "
-                            "cannot safely ask Git to read it")
+            info = path.stat()
+        except OSError:
+            continue  # No verified endpoint. Git handles missing or unreadable rules as usual.
+        if identity(info) in protected or is_secret(os.fsencode(path)):
+            label = "an ignore rule file"
+            if project in path.parents and ".." not in path.parts:
+                label += " (%s)" % display_path(os.fsencode(path.relative_to(project)), names)
+            raise PlanError(label + " is the same physical file as a known secret")
 
 
-def admit_project(project):
+def admit_project(project, names=None):
     """Capture metadata before Git consults ignore rules or lists the saved names.
-    Git itself reads .gitignore files. Refuse a rule file that may be a protected
-    alias before invoking Git; nested repositories have their own inventory."""
-    reader = ProjectReader(project)
-    rules, secrets = [], []
+    Git itself reads ignore rules; nested repositories have their own inventory."""
+    reader = ProjectReader(project, names)
+    rules = []
     try:
         pending = [b""]
         while pending:
@@ -120,76 +114,53 @@ def admit_project(project):
                     if leaf == b".git" or (not folder and leaf == b".vibe-to-engineering"):
                         continue
                     rel = prefix + leaf
-                    info = os.stat(leaf, dir_fd=directory, follow_symlinks=False)
+                    with reader.measuring(rel):
+                        info = os.stat(leaf, dir_fd=directory, follow_symlinks=False)
                     reader.files[rel] = info
                     if stat.S_ISDIR(info.st_mode):
                         pending.append(rel)
-                    elif is_secret(rel):
-                        secrets.append(rel)
                     if leaf.lower() == b".gitignore":
                         rules.append(rel)
-        secret_paths = set(secrets)
-        for path in secrets:
-            if stat.S_ISLNK(reader.files[path].st_mode):
-                target = reader.link_target(path)
-                if target is not None:
-                    secret_paths.add(target)
-        check_ignore_rules(project, reader, rules, secret_paths)
+        check_ignore_rules(project, rules, secret_identities(reader), names)
         return reader
     except OSError as error:
         raise PlanError("cannot admit the inventory before Git reads the project ignore rules") from error
 
 
-def measure_saved(project, found, git_project=False, reader=None):
-    """Only saved files enter the totals. Ignored secret names contribute metadata for alias protection."""
+def measure_saved(project, found, git_project=False, reader=None, names=None):
+    """Measure ordinary saved files after identifying aliases by inode and Git index object."""
     admitted = reader is not None
-    reader = reader or ProjectReader(project)
+    reader = reader or ProjectReader(project, names)
     candidates = list(dict.fromkeys(list(found.files) + [p for p in found.ignored if is_secret(p)]))
-    if admitted and any(path not in reader.files for path in candidates):
-        raise PlanError("the saved inventory changed after admission")
-    try:
-        if admitted:
-            reader.verify(())  # the Git survey may have outlived the admitted names
-        entries = {path: reader.remember(path) for path in candidates}
-        secret_paths = {path for path in entries if is_secret(path)}
-        for path in list(secret_paths):
-            if stat.S_ISLNK(entries[path].st_mode):
-                target = reader.link_target(path)
-                if target is not None:
-                    secret_paths.add(target)
-        physical = {identity(reader.files[path]) for path in secret_paths}
-        secret_paths.update(path for path, info in entries.items() if identity(info) in physical)
-        if git_project:
-            listing = git(["ls-files", "--stage", "-z"], cwd=project, quiet=True).stdout
-            indexed = {path_key(p) for p in index_protection(listing, secret_paths)}
-            secret_paths.update(path for path in entries if path_key(path) in indexed)
+    entries = {}
+    for path in candidates:
+        with reader.measuring(path):
+            if admitted and path not in reader.files:
+                raise PlanError("the saved inventory changed after admission")
+            entries[path] = reader.remember(path)
 
-        # Matching index IDs establish a conservative exclusion. Differing or absent IDs
-        # cannot prove different current bytes. For an unidentifiable equal-size copy,
-        # refuse before reading either side instead of opening a protected file to compare.
-        protected_sizes = {reader.files[path].st_size for path in secret_paths
-                           if stat.S_ISREG(reader.files[path].st_mode)}
-        aliases = Counter(identity(info) for info in entries.values())
-        result = {}
-        for number, path in enumerate(found.files, 1):
-            info = entries[path]
-            if stat.S_ISLNK(info.st_mode):
-                entry = FileMeasure("symbolic link", 0)
-            elif path in secret_paths:
-                entry = FileMeasure("secret file", 0)
-            elif not stat.S_ISREG(info.st_mode):
-                raise PlanError("saved file %d is not a regular file or symbolic link" % number)
-            elif info.st_nlink != aliases[identity(info)]:
-                raise PlanError("saved file %d has a hard link whose identity cannot be checked" % number)
-            elif info.st_size in protected_sizes:
-                if info.st_size:
-                    raise PlanError("saved file %d has the same size as a protected file; "
-                                    "cannot rule out shared content without reading it" % number)
-                entry = FileMeasure("secret file", 0)  # two empty files have identical bytes
-            else:
+    if admitted:
+        reader.verify(())  # the Git survey may have outlived the admitted names
+    physical = secret_identities(reader)
+    secret_paths = {path for path, info in reader.files.items() if identity(info) in physical}
+    indexed = set()
+    if git_project:
+        listing = git(["ls-files", "--stage", "-z"], cwd=project, quiet=True).stdout
+        indexed = {path_key(p) for p in index_protection(listing, secret_paths)}
+
+    result = {}
+    for path in found.files:
+        info = entries[path]
+        if stat.S_ISLNK(info.st_mode):
+            entry = FileMeasure("symbolic link", 0)
+        elif path in secret_paths or (info.st_size and path_key(path) in indexed):
+            entry = FileMeasure("secret file", 0)
+        elif not stat.S_ISREG(info.st_mode):
+            raise PlanError("cannot measure %s: expected a regular file or symbolic link"
+                            % display_path(path, reader.names))
+        else:
+            with reader.measuring(path):
                 entry = measure_text(reader.read(path))
-            result[path] = entry
-        reader.verify(set(candidates) | secret_paths)
-    except OSError as error:
-        raise PlanError("cannot measure every saved file: an entry is unreadable, missing or changed") from error
+        result[path] = entry
+    reader.verify(set(candidates) | secret_paths)
     return result

@@ -8,6 +8,8 @@ Look for pages and routes, API and server endpoints, database tables and row rul
 
 Give each way to reach private data or a privileged action a row for each differing kind of access: read, create, change, delete, download or run. Omit purely public data. Include shared records with private fields. Record who should be allowed and the source of that expectation (a document, rule or code). If unstated, write “not stated: ask the owner”.
 
+To cite a file, give its path from the project folder and its line number, such as `src/orders.ts:12`. You can give a range or list, such as `src/orders.ts:12–20, 40`. Lines start at 1 and a range goes forward. For a name without an extension, include its folder (`config/rules:4`) or use a familiar project filename such as `Dockerfile:3`. Web addresses and ports do not identify lines in a project file.
+
 ## Reading the check
 
 Follow each operation to the check that actually runs on the server or in the database. Record the way in and check as project-relative file:line citations. Read the condition itself. A comment or rule name cannot establish enforcement. Determine what the check proves: signed in, holds the required role, owns or shares this record. Trace roles and identity to a source the user cannot change. A browser or app-screen check, hidden button, client-side role, route guard or hard-to-guess ID cannot establish server enforcement.
@@ -22,7 +24,11 @@ If there is no login, shared or private data, and no privileged action, report *
 
 ## Report and plan form
 
-Report security problems to the owner immediately and separately. Access results are outside C1–C16, never count as Material, and never decide the migration or propose access fixes in a structural phase. In the final message, show the access results with **No check found** rows first. For **NO MIGRATION REQUIRED**, give the same coverage, rows or evidenced exception, and the fixed sentence in the report itself. Never describe the project as safe, secure or protected.
+Report security problems to the owner immediately and separately. Access results are outside C1–C16, never count as Material, and never decide the migration or propose access fixes in a structural phase. In the final message, show the access results with **No check found** rows first. For **NO MIGRATION REQUIRED**, give the same coverage, the explanation below, the rows or evidenced exception, and the fixed sentence in the report itself. Never describe the project as safe, secure or protected.
+
+Use these words before the rows or “Not applicable” reason in both reports:
+
+> A way in is how someone reaches data or starts an action. Check found means the code checks who is allowed to use that way in. No check found means we did not find the needed check, even if we found a login check. Could not confirm means we need more information to tell.
 
 Keep this sentence on the plan page and in the no-migration report:
 

@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -17,12 +18,18 @@ with mock.patch.object(sys, "path", [str(SKILL / "scripts")] + sys.path):
     import render_pdf
     import migration_evidence
     import planstate
+    from plan_access import check_access_form
 
 TITLE = "Who can open what?"
 FIXED = ("This page comes from reading the code. It does not prove that the project is protected. "
          "Only a test with separate fake users on a private copy can show whether these checks work.")
 HEADINGS = ("Private data or action", "Way in", "Expected access and source", "Where checked",
             "What the check proves", "Result")
+GUIDE_TEXT = ("A way in is how someone reaches data or starts an action. "
+              "Check found means the code checks who is allowed to use that way in. "
+              "No check found means we did not find the needed check, even if we found a login check. "
+              "Could not confirm means we need more information to tell.")
+GUIDE = '<p id="access-guide">' + GUIDE_TEXT + '</p>'
 COVERAGE = '<p id="access-coverage">Routes and tables in api and db. Found 1, with 1 row. Unread: none.</p>'
 NA = '<p id="access-na">Not applicable — local formatting only, as shown in format.py:1.</p>'
 ROW = ["Saved draft (read)", "api/read.py:5", "Record owner (README.md:8)", "db/rules.sql:2",
@@ -35,9 +42,9 @@ def table(*rows):
     return "<table><thead><tr>" + head + "</tr></thead><tbody>" + body + "</tbody></table>"
 
 
-def document(content, fixed=FIXED, coverage=COVERAGE):
-    return ('<!DOCTYPE html><html class="v2e-plan-2"><body><section id="access-review">'
-            '<h2>' + TITLE + '</h2>' + coverage + content + '<p>' + fixed + '</p></section></body></html>')
+def document(content, fixed=FIXED, coverage=COVERAGE, guide=GUIDE):
+    return ('<!DOCTYPE html><html class="v2e-plan-3"><body><section id="access-review">'
+            '<h2>' + TITLE + '</h2>' + coverage + guide + content + '<p>' + fixed + '</p></section></body></html>')
 
 
 class ScriptPath:
@@ -81,9 +88,29 @@ class PlanAccess(ScriptPath, unittest.TestCase):
         self.refuses(re.sub(r"\{\{[A-Z0-9_]+\}\}", "filled", without), "missing access section")
 
     def test_legacy_section_with_the_same_id_keeps_its_original_print_path(self):
-        old = document("<p>Earlier project-specific notes.</p>").replace(' class="v2e-plan-2"', '')
+        old = document("<p>Earlier project-specific notes.</p>").replace(' class="v2e-plan-3"', '')
         code, output, lookups = self.render(old)
         self.assertEqual((code, lookups), (3, 1), output)
+
+    def test_previous_marked_plan_keeps_its_form_and_its_citation_rules(self):
+        legacy_row = ROW[:]
+        legacy_row[1] = "yes:1"  # Accepted in the old form, which may already be approved.
+        old = document(table(legacy_row), guide="").replace("v2e-plan-3", "v2e-plan-2")
+        self.assertEqual(self.render(old)[::2], (3, 1))
+        self.refuses(old.replace('id="access-review"', 'id="other"'), "missing access section")
+
+    def test_current_explanation_is_required_before_either_result_block(self):
+        template = (SKILL / "assets/plan-template.html").read_text(encoding="utf-8")
+        guide = (SKILL / "references/access-review.md").read_text(encoding="utf-8")
+        self.assertIn(GUIDE, template)
+        self.assertIn(GUIDE_TEXT, guide)
+        self.assertIn("before the rows or “Not applicable” reason in both reports", guide)
+        for body in (NA, table(ROW)):
+            self.refuses(document(body, guide=""), "explanation")
+            self.refuses(document(body, guide=GUIDE.replace("needed check", "login")), "explanation")
+            self.refuses(document(body + GUIDE, guide=""), "in order")
+        self.refuses(document(""), "either")
+        self.refuses(document(table()), "body rows")
 
     def test_all_three_results_and_evidenced_exception_pass_separately(self):
         gap = [*ROW[:3], "api/session.py:7", "Signed in only", "No check found"]
@@ -122,6 +149,49 @@ class PlanAccess(ScriptPath, unittest.TestCase):
                 row[index] = value
                 with self.subTest(index=index, value=value):
                     self.refuses(document(table(row)), "file:line")
+
+    def test_accepts_file_locations_including_ranges_lists_and_markup(self):
+        values = ("src/orders.ts:12", "src/orders.ts:12-20", "src/orders.ts:12–20",
+                  "src/orders.ts:12, 40", "src/orders.ts:3-6, 9, 12–14",
+                  "Read orders, src/orders.ts:12-20 (owner check).", "app/(auth)/orders/page.tsx:12",
+                  "src/routes/$orderId.tsx:8", "src/[id]/page.tsx:9", "config/rules:4",
+                  "See /tmp as background; then src/my folder/file.py:4",
+                  "“src/orders.ts:9”", "&lt;config/rules:4&gt;", "src/a.py:4, according to the source.",
+                  "Dockerfile:3", "Read (Dockerfile:3)", "Read → config/rules:4", "archive.7z:2",
+                  "app/@private/{route}/x+y/~test/[draft.id]/name:13",
+                  "dossier partagé/mes règles.sql:2", "المشروع/بيانات الحساب.sql:8",
+                  "<code>src/orders.ts:12</code>", '<span class="path">src/orders.ts:12</span>')
+        for value in values:
+            with self.subTest(value=value):
+                check_access_form(document(table(ROW)).replace(ROW[1], value))
+
+    def test_refuses_false_locations_and_invalid_parts_of_lists(self):
+        values = ("localhost:3000", "yes:1", "12:30", "https://example.org/src/orders.ts:40",
+                  "file:///etc/file.py:9", "www.example.org:8080", "src/a.py:12, , 40",
+                  "src/orders.ts:20-12", "src/orders.ts:20–12", "src/orders.ts:0",
+                  "src/orders.ts:1, 0", "file.ts:3.2", "file.ts:12:00", "file.ts:3, -2", "src/orders.ts:12, 40-38", "src/orders.ts:4-",
+                  "See ../outside/orders.ts:4", "/outside/orders.ts:4", "../outside/orders.ts:4", "127.0.0.1:3000")
+        for value in values:
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "file:line"):
+                check_access_form(document(table(ROW)).replace(ROW[1], value))
+
+    def test_long_citation_cells_finish_quickly(self):
+        start = time.monotonic()
+        for ending, valid in ((", config/rules:1", True), (", yes:1", False)):
+            cell = ("ordinary long text " * 20000) + ("name:0, " * 10000) + ending
+            source = document(table(ROW)).replace(ROW[1], cell)
+            if valid:
+                check_access_form(source)
+            else:
+                with self.assertRaisesRegex(ValueError, "file:line"):
+                    check_access_form(source)
+        path_only = "longdirectory/" * 10000 + "file.py"
+        current = document(table(ROW)).replace(ROW[1], path_only)
+        old = current.replace("v2e-plan-3", "v2e-plan-2").replace(GUIDE, "")
+        for source in (old, current):
+            with self.assertRaisesRegex(ValueError, "file:line"):
+                check_access_form(source)
+        self.assertLess(time.monotonic() - start, 4)
 
     def test_name_map_checks_citations_and_owner_prose_without_disclosing_names(self):
         names = b'{"HiddenFolder": "private-folder"}'

@@ -18,7 +18,7 @@
     [ignored], [nested repository] and [the skill's own folder]: they show what the migration never touches.
   - Severity and risk badges: class "material" or "minor"; "high", "medium" or "low".
 -->
-<html lang="en" class="v2e-plan-2">
+<html lang="en" class="v2e-plan-3">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -317,9 +317,10 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
 </section>
 <section class="sheet" id="folder-lines">
   <h2>Lines in every folder: before and after</h2>
-  <p>Before counts are measured. The after column carries those counts forward for unchanged files and moves. Changed text uses the proposed estimates. Ranges add their lower and upper ends separately.</p>
-  <p>Files and direct lines belong to the folder containing each saved file. Add the direct rows to get the project total. The including-subfolders column counts descendants too. Do not add these rows together because they overlap. Change and status use these inclusive lines.</p>
-  <p>Binary files, secret files and symbolic links count as files without measured lines. Ignored files, nested repositories and the skill’s own folder are outside the totals. Overlapping estimates can leave the largest file uncertain. The summary names up to two candidates and counts the others.</p>
+  <p><b>Before and after.</b> We count the lines in today’s text files. Files that stay the same or move keep their counts. For new or edited text, we use estimates. The total runs from the sum of the lowest estimates to the sum of the highest estimates.</p>
+  <p><b>Directly in the folder.</b> These are the files and lines stored at this level. Add these folder rows to get the project total because each file counts once.</p>
+  <p><b>Including subfolders.</b> This also counts the lines in every folder inside this one. Read each row on its own because a file can appear in several folder totals. Change and Status use this count. “Uncertain” means the folder may grow, shrink or stay the same, depending on where the estimate lands.</p>
+  <p><b>What counts.</b> Binary files, secret files and symbolic links count as files only. Ignored files, nested repositories and the skill’s own folder are left out. If several files could be the largest, the cover names up to two and tells you how many more are in the running.</p>
   <table>
     <colgroup><col style="width:24%"><col style="width:13%"><col style="width:17%"><col style="width:18%"><col style="width:14%"><col style="width:14%"></colgroup>
     <thead><tr><th>Folder</th><th class="num">Files<br>before → after</th><th class="num">Lines directly in folder<br>before → after</th><th class="num">Lines including subfolders<br>before → after</th><th class="num">Change</th><th>Status</th></tr></thead>
@@ -377,6 +378,7 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
 <section class="sheet" id="access-review">
   <h2>Who can open what?</h2>
   <p id="access-coverage">{{ACCESS_COVERAGE}}</p>
+  <p id="access-guide">A way in is how someone reaches data or starts an action. Check found means the code checks who is allowed to use that way in. No check found means we did not find the needed check, even if we found a login check. Could not confirm means we need more information to tell.</p>
   <!-- For a project with access entries, replace the following paragraph with the six-column table in references/access-review.md. -->
   <p id="access-na">Not applicable — {{ACCESS_REASON_WITH_EVIDENCE}}</p>
   <p>This page comes from reading the code. It does not prove that the project is protected. Only a test with separate fake users on a private copy can show whether these checks work.</p>

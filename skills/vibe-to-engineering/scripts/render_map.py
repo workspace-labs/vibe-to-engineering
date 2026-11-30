@@ -44,6 +44,7 @@ PHASE_HEADING = re.compile(r"Phase ([1-9]\d*)\s*—\s*(.+)\Z")
 PLAN_VERSION = re.compile(r"Plan version\s+(\S+)\Z")
 MAP_TEMP = re.compile(r"\.v2e-(?:approved|map-recovery)-[0-9a-f]{32}\.tmp")
 NEW_FILE_EVIDENCE = re.compile(r"exact|not yet exact: .+")
+LINE_COUNT = r"(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)"
 OLD_RANGE = re.compile(r"(part of )?([0-9]+)[-–]([0-9]+)")
 OLD_LINE_GROUP = re.compile(
     rf"(?P<source>.+?): (?P<ranges>{OLD_RANGE.pattern}(?:, {OLD_RANGE.pattern})*)(?:; |\Z)"
@@ -129,13 +130,13 @@ class PlanEntries(HTMLParser):
         if not NEW_FILE_EVIDENCE.fullmatch(evidence):
             raise Fail("invalid plan evidence for new file: %s" % path)
         first_line = row[3].split("\n", 1)[0].strip()
-        allocation = re.fullmatch(r"Phase ([1-9][0-9]*) / ([0-9]+)[–-]([0-9]+) lines", first_line)
+        allocation = re.fullmatch(rf"Phase ([1-9][0-9]*) / ({LINE_COUNT})[–-]({LINE_COUNT}) lines", first_line)
         if allocation:
-            self.allocations[path] = tuple(int(value) for value in allocation.groups())
+            self.allocations[path] = tuple(int(value.replace(",", "")) for value in allocation.groups())
         elif self.current_form:
-            exact = re.fullmatch(r"Phase ([1-9][0-9]*) / ([0-9]+) lines?", first_line)
+            exact = re.fullmatch(rf"Phase ([1-9][0-9]*) / ({LINE_COUNT}) lines?", first_line)
             if exact:
-                phase, lines = map(int, exact.groups())
+                phase, lines = int(exact[1]), int(exact[2].replace(",", ""))
                 self.allocations[path] = (phase, lines, lines)
         self.new_files[path] = (row[1], evidence == "exact")
 

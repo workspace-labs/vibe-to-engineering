@@ -2,6 +2,8 @@
 
 ## [0.8.0-dev] - 2026-11-30
 
+- Fix plan measurement for ordinary equal-size files, empty files, linked ignore rules and unresolved or external secret links. Known secret identities still receive protection, and saved-file errors identify the displayed path.
+- Accept relative file citations with ranges, lists and routing-folder names. New plans explain the access results, show thousands separators and spell out the ends of a change range. The Migration Map reads both number formats.
 - Measure saved working-tree files for the plan and apply estimates from the change list. The plan shows both sides for every file and folder, project totals and largest-file candidates.
 - Add a separate source-reading report on access to private data and privileged actions. New-format plans require a completed access form before printing. Earlier plan formats retain their existing approval and rendering paths.
 

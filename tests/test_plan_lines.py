@@ -72,11 +72,11 @@ class PlanLines(unittest.TestCase):
         folder_rows = table(page, "folder-lines")
         folders = {row[0]: row[1:] for row in folder_rows}
         self.assertEqual(list(folders), [". (root)", "app/", "lib/", "src-old/", "src/", "src/d/", "Project total"])
-        self.assertEqual(folders[". (root)"], ["1 → 1", "1 → 1", "32 → 23–35", "-9–+3", "uncertain"])
+        self.assertEqual(folders[". (root)"], ["1 → 1", "1 → 1", "32 → 23–35", "-9 to +3", "uncertain"])
         self.assertEqual(folders["src-old/"], ["1 → 0", "4 → 0", "4 → 0", "-4", "removed"])
         self.assertEqual(folders["app/"], ["0 → 1", "0 → 5", "0 → 5", "+5", "new"])
-        self.assertEqual(folders["src/d/"], ["3 → 2", "14 → 2–5", "14 → 2–5", "-12–-9", "shrank"])
-        self.assertEqual(folders["Project total"], ["7 → 9", "32 → 23–35", "32 → 23–35", "-9–+3", "uncertain"])
+        self.assertEqual(folders["src/d/"], ["3 → 2", "14 → 2–5", "14 → 2–5", "-12 to -9", "shrank"])
+        self.assertEqual(folders["Project total"], ["7 → 9", "32 → 23–35", "32 → 23–35", "-9 to +3", "uncertain"])
         self.assertEqual(table(page, "summary"),
                          [["Before (measured)", "7", "32", "src/stay (8 lines)"],
                           ["After (estimated)", "9", "23–35", "src/stay (8 lines)"]])
@@ -185,6 +185,52 @@ class PlanLines(unittest.TestCase):
         tree = page.split('id="full-tree-before"', 1)[1].split("</section>", 1)[0]
         indices = [tree.index(path.rstrip("/").split("/")[-1] + "/") for path in folders]
         self.assertEqual(indices, sorted(indices))
+
+    def test_large_numbers_across_the_plan_and_approved_map_forms(self):
+        measured = {("copies/%04d" % i).encode(): FileMeasure("text", 1) for i in range(1000)}
+        measured[b"main.py"] = FileMeasure("text", 2000)
+        changes = [{"op": "edit", "from": "main.py", "lines": [2001, 2005]},
+                   {"op": "new", "to": "notes.txt", "lines": 1000}]
+        page = generate(measured, changes)
+        self.assertEqual(table(page, "summary")[0][1:], ["1,001", "3,000", "main.py (2,000 lines)"])
+        self.assertEqual(table(page, "summary")[1][1:], ["1,002", "4,001–4,005", "main.py (2,001–2,005 lines)"])
+        rows = {row[0]: row[1:4] for row in table(page, "files")}
+        self.assertEqual(rows["copies/"], ["1,000 files, unchanged", "1,000", "1,000"])
+        self.assertEqual(rows["main.py"], ["~ edited", "2,000", "2,001–2,005"])
+        folders = {row[0]: row[1:] for row in table(page, "folder-lines")}
+        self.assertEqual(folders["Project total"],
+                         ["1,001 → 1,002", "3,000 → 4,001–4,005", "3,000 → 4,001–4,005",
+                          "+1,001 to +1,005", "grew"])
+        for fragment in ("1,001 files saved", "Phase {{NEW_FILE_PHASE_1}} / 2,001–2,005 lines",
+                         "Phase {{NEW_FILE_PHASE_2}} / 1,000 lines"):
+            self.assertIn(fragment, page)
+        for index in (1, 2):
+            page = page.replace("{{NEW_FILE_PHASE_%d}}" % index, "1")
+            page = page.replace("{{NEW_FILE_EVIDENCE_STATE_%d}}" % index, "exact")
+            page = page.replace("{{NEW_FILE_OLD_LINES_%d}}" % index, "none")
+        for field, value in (("PLAN_VERSION", "1"), ("PHASE_NUMBER", "1"), ("PHASE_TITLE", "Update files")):
+            page = page.replace("{{" + field + "}}", value)
+        mapping = {"schema": 1, "project": "Example", "plan_version": "1", "sources": [],
+                   "phases": [{"number": 1, "title": "Update files", "files": [
+                       {"path": "main.py", "lines_low": 2001, "lines_high": 2005, "from": []},
+                       {"path": "notes.txt", "lines_low": 1000, "lines_high": 1000, "from": []}]}]}
+        expected = {"main.py": (1, 2001, 2005), "notes.txt": (1, 1000, 1000)}
+        older = page.replace("v2e-plan-3", "v2e-plan-2").replace("2,001–2,005 lines", "2001-2005 lines")
+        older = older.replace("1,000 lines", "1000 lines")
+        for form in (page, older):
+            entries = PlanEntries(form)
+            self.assertEqual(entries.allocations, expected)
+            validate_map(mapping, entries)
+        malformed = page.replace("1,000 lines", "1,00 lines")
+        self.assertNotIn("notes.txt", PlanEntries(malformed).allocations)
+
+    def test_folder_guide_explains_which_rows_add_up_and_why_direction_can_vary(self):
+        guide = generate({}, []).split('id="folder-lines">', 1)[1].split("<table>", 1)[0]
+        for phrase in ("each file counts once", "a file can appear in several folder totals",
+                       "may grow, shrink or stay the same", "lowest estimates", "highest estimates",
+                       "Binary files, secret files and symbolic links", "Ignored files, nested repositories",
+                       "up to two"):
+            self.assertIn(phrase, guide)
 
     def test_empty_inventory_has_root_and_total(self):
         page = generate({}, [])

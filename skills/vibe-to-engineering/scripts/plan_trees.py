@@ -27,7 +27,8 @@ GROUP_FROM_SAVED_FILES = 100
 def totals_text(t):
     return ("Before {before} = unchanged {unchanged} + edited {edited} + moved {moved} + split {split} + "
             "removed {removed}. After {after} = unchanged {unchanged} + edited {edited} + moved {moved} + "
-            "retained split sources {retained} + new {new} (including new split parts).").format(**t)
+            "retained split sources {retained} + new {new} (including new split parts).").format(
+                **{key: format(value, ",d") for key, value in t.items()})
 
 
 def saved_table_marks(projection):
@@ -51,7 +52,7 @@ def saved_table_marks(projection):
                 continue
         marks[path] = mark
     for folder, count in groups.items():
-        marks[folder + b"/"] = plural(count, "file", "files") + ", unchanged"
+        marks[folder + b"/"] = plural(count, "file", "files", ",d") + ", unchanged"
     return marks
 
 
@@ -107,7 +108,7 @@ def allocation_rows(template, changes, after, names):
 
 def render_plan(found, changes, state, names=None, *, measured):
     options = dict(ignored=found.ignored, nested=found.nested,
-                   state_dir=checkpoint.STATE_DIR.encode() if state else None, names=names)
+                   state_dir=checkpoint.STATE_DIR.encode() if state else None, names=names, count_format=",d")
     before_rows = layout(sorted(found.files), **options)
     folded = {row.path for row in before_rows if row.kind == "folded"}
     projection = project_changes(found, changes, folded, names)
@@ -120,13 +121,13 @@ def render_plan(found, changes, state, names=None, *, measured):
     populated = allocation_rows(populated, changes, after, names)
     fields = {"FULL_TREE_BEFORE": html_rows(before_rows, projection.before),
               "FULL_TREE_AFTER": html_rows(after_rows, projection.after),
-              "FILE_TOTALS": inventory_summary(found.files, found.ignored, found.nested, before_rows),
+              "FILE_TOTALS": inventory_summary(found.files, found.ignored, found.nested, before_rows, ",d"),
               "TREE_TOTALS": totals_text(projection.totals),
-              "FILES_TOUCHED": str(sum(projection.totals[k] for k in ("moved", "split", "edited"))),
+              "FILES_TOUCHED": format(sum(projection.totals[k] for k in ("moved", "split", "edited")), ",d"),
               "FOLDER_LINE_ROWS": folder_rows(before, after, names)}
     for suffix, side in (("BEFORE", before), ("AFTER", after)):
         total = side.inclusive[b""]
-        fields["TOTAL_FILES_" + suffix] = str(total.files)
+        fields["TOTAL_FILES_" + suffix] = format(total.files, ",d")
         fields["TOTAL_LINES_" + suffix] = total.count()
         fields["LARGEST_FILE_" + suffix] = html_text(side.largest(names))
     for name, value in fields.items():
@@ -138,9 +139,14 @@ def render_plan(found, changes, state, names=None, *, measured):
 
 def build_plan(project, data, names=None):
     changes = parse_changes(data, project, names)
-    reader = admit_project(project)
+    reader = admit_project(project, names)
     with checkpoint.current_inventory_view(project) as (store, git_project):
-        found = checkpoint.survey(project, store, git_project)
+        try:
+            found = checkpoint.survey(project, store, git_project)
+        except (OSError, checkpoint.Fail):
+            # Attribute an inventory race to its public path before the CLI handles other Git failures.
+            reader.verify(())
+            raise
         proposed = [path for row in changes for path in row.destinations if path != row.source]
         if proposed:
             # Even a path absent today can match the project's existing ignore rules.

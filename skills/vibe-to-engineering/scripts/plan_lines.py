@@ -34,8 +34,11 @@ def project_lines(measured, changes):
 
 def number(low, high, signed=False):
     def format_end(n):
-        return format(n, "+d") if signed and n else str(n)
-    return format_end(low) if low == high else "%s–%s" % (format_end(low), format_end(high))
+        return format(n, "+,d" if signed and n else ",d")
+    if low == high:
+        return format_end(low)
+    separator = " to " if signed else "–"
+    return format_end(low) + separator + format_end(high)
 
 
 @dataclass
@@ -57,7 +60,7 @@ class Total:
         return number(self.low, self.high)
 
     def group_cell(self):
-        labels = ["%d %s" % (count, kind) for kind, count in sorted(self.unmeasured.items())]
+        labels = [f"{count:,} {kind}" for kind, count in sorted(self.unmeasured.items())]
         return self.count() + (" (" + ", ".join(labels) + ")" if labels else "")
 
 
@@ -97,7 +100,7 @@ class Side:
             tied = all(lo == hi for lo, hi in sized.values() if hi >= max_low)
             detail = ("Tie" if tied else "Uncertain") + " — " + ", ".join(candidates[:2])
             if len(candidates) > 2:
-                detail += " (+%d more)" % (len(candidates) - 2)
+                detail += f" (+{len(candidates) - 2:,} more)"
         return "%s (%s lines)" % (detail, number(max_low, max_high))
 
 
@@ -117,7 +120,7 @@ def folder_row(label, left, right, old, new):
     else:
         status = "uncertain"
     left, right = left or Total(), right or Total()
-    values = ("%d → %d" % (left.files, right.files), left.count() + " → " + right.count(),
+    values = (f"{left.files:,} → {right.files:,}", left.count() + " → " + right.count(),
               old.count() + " → " + new.count(), number(delta_low, delta_high, signed=True))
     return ('<tr><td class="path">%s</td>%s<td><span class="badge %s">%s</span></td></tr>' %
             (html_text(label), "".join('<td class="num">%s</td>' % v for v in values), status, status))
