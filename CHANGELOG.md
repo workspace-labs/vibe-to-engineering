@@ -2,6 +2,8 @@
 
 ## [0.8.0-dev] - 2026-11-30
 
+- Mask pieces assembled by Ruby and PHP format calls in named arguments. Restrict the HTTP readability exception to complete methods, character sets and media types.
+
 - Mask short credential pieces assembled by supported string joins and formatting calls, including when returned or passed to another call. Trace joined members of sealed, generically frozen and type-asserted TypeScript objects.
 
 - Resolve the names of typed and frozen string declarations and TypeScript object members. Mask joined fragments across continued Python strings and other supported layouts, including PHP `implode` and `join`. Keep readable CSS class joins and character tables visible.

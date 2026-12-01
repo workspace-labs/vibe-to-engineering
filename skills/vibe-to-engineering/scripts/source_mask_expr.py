@@ -37,9 +37,20 @@ JOIN_CALLS = {
 }
 CALL_METHODS = {signature[2] for signature in set(FORMAT_CALLS) | JOIN_CALLS}
 CALL_LANGUAGES = {signature[0] for signature in set(FORMAT_CALLS) | JOIN_CALLS}
-HTTP_COMPONENT = re.compile(r"(?i)(?:get|head|post|put|patch|delete|options|trace|connect|"
-                            r"utf-(?:8|16(?:le|be)?|32(?:le|be)?)|us-ascii|"
-                            r"(?:application|audio|font|image|multipart|text|video)/[a-z][a-z0-9.+-]{1,23})")
+HTTP_COMPONENTS = frozenset("""
+    get head post put patch delete options trace connect
+    utf-8 utf-16 utf-16le utf-16be utf-32 utf-32le utf-32be us-ascii
+    application/json application/ld+json application/problem+json application/octet-stream
+    application/x-www-form-urlencoded application/javascript application/xml application/pdf
+    application/gzip application/zip application/wasm
+    audio/aac audio/flac audio/mpeg audio/ogg audio/wav audio/webm
+    font/otf font/ttf font/woff font/woff2
+    image/avif image/bmp image/gif image/jpeg image/png image/svg+xml image/webp image/x-icon
+    multipart/byteranges multipart/form-data multipart/mixed
+    text/css text/csv text/event-stream text/html text/javascript text/markdown
+    text/plain text/tab-separated-values text/xml
+    video/mp4 video/mpeg video/ogg video/quicktime video/webm
+""".split())
 NAME = re.compile(r"[a-zA-Z_$][\w$]*\Z")
 BRACKETS = {"(": ")", "[": "]", "{": "}"}
 BREAK = {"\n", "\r", "\r\n"}
@@ -428,7 +439,7 @@ def assembly_calls(tokens, lang):
             if i >= 2 and matches(tokens, i-1, "."):
                 start = i-2
                 owner = "" if tokens[start].quote else tokens[start].value
-            elif matches(tokens, i-1, "->") or matches(tokens, i-1, ":"):
+            elif matches(tokens, i-1, "->") or matches(tokens, i-2, ":", ":"):
                 continue
             signature = (lang, owner, method)
             placeholders = FORMAT_CALLS.get(signature)
@@ -875,8 +886,9 @@ def bindings(text, path, suspicious, assembled, hide):
             # separately so separators cannot split the spelling evidence.
             values = bem_words(pieces) or [piece for piece in pieces if piece and not is_separator(piece)]
             # Public HTTP metadata can look opaque after its original boundaries disappear.
-            if (expr.layout and values and all(HTTP_COMPONENT.fullmatch(value) and not suspicious(value)
-                                               for value in values)):
+            if (expr.layout and values
+                    and all(value.isascii() and value.lower() in HTTP_COMPONENTS and not suspicious(value)
+                            for value in values)):
                 continue
             if assembled(values) or (values != pieces and assembled(pieces, word_parts=values)):
                 inferred.append(expr)

@@ -40,6 +40,7 @@ PORTABLE = (
     "test_mask_fix5_joins.SeparatorMask",
     "test_mask_fix6_layouts.DeclarationMask",
     "test_mask_fix7_calls.CallMask",
+    "test_mask_fix8_contexts.CallContexts",
     "test_final_fingerprint.FinalFingerprint", "test_secret_folder_links.FolderCoverage",
 )
 
