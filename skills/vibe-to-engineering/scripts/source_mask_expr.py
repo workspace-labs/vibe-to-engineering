@@ -3,7 +3,7 @@ from collections import defaultdict, deque
 from typing import NamedTuple
 import re
 
-from source_mask_literals import adjacent_strings, field_literals
+from source_mask_literals import adjacent_strings, field_literals, is_separator
 
 
 class Token(NamedTuple):
@@ -16,7 +16,7 @@ class Token(NamedTuple):
 TOKEN = re.compile(r"""//|--|/\*|===|!==|:=|=>|==|!=|<=|>=|\.=|<<|\+=|\?\?|\|\||\?:|->|[a-zA-Z_$][\w$]*|[0-9][\w]*|'''|""" +
                    '"""' + r"""|['"`]|\r\n|\r|\n|[^\s]""")
 INTERPOLATED = re.compile(r"[$#]?\{\s*\$?([A-Za-z_]\w*)\s*\}|\$([A-Za-z_]\w*)")
-ALNUM = re.compile(r"[^\W_]")
+JS_PATHS = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs")
 NAME = re.compile(r"[a-zA-Z_$][\w$]*\Z")
 BRACKETS = {"(": ")", "[": "]", "{": "}"}
 BREAK = {"\n", "\r", "\r\n"}
@@ -167,7 +167,7 @@ class Expression(NamedTuple):
     joined: bool
 
 
-def literal_expression(tokens, start, end, pairs):
+def literal_expression(tokens, start, end, php):
     parts = []
     joined = False
     # A function body, object literal, property lookup or ordinary function call supplies no literal here.
@@ -184,6 +184,8 @@ def literal_expression(tokens, start, end, pairs):
                 return None  # subscript looks up a value, its key is not the value
             if v in ("+", "join", "concat"):
                 joined = True
+        elif v == "." and php:
+            joined = True
         elif v in ("(", ")", "]", ".") or v in BREAK:
             if v == "." and (i+1 >= end or tokens[i+1].value not in ("join", "concat")):
                 return None
@@ -202,8 +204,52 @@ def literal_expression(tokens, start, end, pairs):
     return Expression(parts, joined) if parts else None
 
 
+def interpolating_literal(token, previous, path):
+    """Distinguish a template from ordinary text outside an assignment."""
+    if token.quote == "`":
+        return path.endswith(JS_PATHS)
+    if path.endswith(".py"):
+        return (previous is not None and previous.value.lower() in ("f", "rf", "fr")
+                and previous.end == token.start - len(token.quote))
+    if token.quote != '"':
+        return False
+    if path.endswith(".rb"):
+        return "#{" in token.value
+    return path.endswith((".php", ".kt")) and "$" in token.value
+
+
+def concat_expression(tokens, i, pairs):
+    """Collect a simple receiver and successive concat calls as one expression."""
+    start = i - 2
+    receiver = tokens[start]
+    if (tokens[i-1].quote or tokens[i-1].value != "." or i+1 not in pairs or tokens[i+1].value != "("
+            or not (receiver.quote or NAME.fullmatch(receiver.value))
+            or start and tokens[start-1].value in (".", "->")):
+        return None
+    parts = [receiver if receiver.quote else receiver.value.lstrip("$")]
+    while True:
+        close = pairs[i+1]
+        for j in range(i+2, close):
+            arg = tokens[j]
+            if arg.quote or arg.value and arg.value[0].isdigit():
+                parts.append(arg)
+            elif arg.value == "," or arg.value in BREAK:
+                continue
+            elif NAME.fullmatch(arg.value):
+                parts.append(arg.value.lstrip("$"))
+            else:
+                # Another call or lookup does not provide simple literal parts.
+                return None
+        tail = tokens[close+1:close+4]
+        if (len(tail) != 3 or any(t.quote for t in tail) or
+                tuple(t.value for t in tail) != (".", "concat", "(") or close+3 not in pairs):
+            return Expression(parts, True)
+        i = close+2
+
+
 def bindings(text, path, suspicious, assembled, hide):
     tokens, comments = tokenize(text, path)
+    php = path.endswith(".php")
     # Continuation operators bind across physical lines in these expression languages.
     if path.endswith((".js", ".jsx", ".ts", ".tsx", ".php", ".java", ".rs", ".kt", ".cs")):
         infix = {"?", "??", ":", ".", "+", ".=", "+=", "&", "<<"}
@@ -212,9 +258,8 @@ def bindings(text, path, suspicious, assembled, hide):
                                                               i+1 < len(tokens) and tokens[i+1].value in infix)]
     significant = [t for t in tokens if t.quote or t.value not in BREAK]
     field_name = field_classifier(path)
-    field_literals(significant, field_name, suspicious, hide, max(32768, 20*len(text)), TOO_COMPLEX)
     if path.endswith(".py"):
-        adjacent_strings(significant, suspicious, hide)
+        adjacent_strings(tokens, suspicious, assembled, hide)
     pairs = partners(tokens)
     ends = expression_bounds(tokens, pairs)
     definitions, jobs, grouped = defaultdict(list), [], defaultdict(list)
@@ -229,7 +274,7 @@ def bindings(text, path, suspicious, assembled, hide):
         owner = significant[j-2]
         if not owner.quote:
             joined_lists.add(owner.value)
-        elif j+2 < len(significant) and significant[j+1].value == "(":
+        if (owner.quote or path.endswith(".py")) and j+2 < len(significant) and significant[j+1].value == "(":
             joined_lists.add(significant[j+2].value)
     for i, op in enumerate(tokens[:-1]):
         if not i or op.quote:
@@ -264,9 +309,9 @@ def bindings(text, path, suspicious, assembled, hide):
             end = pairs.get(i+1)
             if end is not None:
                 append_receivers[end] = lhs
-            expr = literal_expression(tokens,i+2,end,pairs) if end is not None else None
+            expr = literal_expression(tokens,i+2,end,php) if end is not None else None
             if expr:
-                if lhs in joined_lists or op.value == "append" and path.endswith(".java"):
+                if lhs in joined_lists or op.value == "append" and path.endswith((".java", ".kt")):
                     grouped[lhs].append(expr)
                 definitions[lhs].append(expr)
             continue
@@ -312,7 +357,7 @@ def bindings(text, path, suspicious, assembled, hide):
                         and setting_sensitive(tokens[cursor+1].value)):
                     key = True
             cursor = max(cursor, pairs.get(cursor,cursor)) + 1
-        expr = literal_expression(tokens,fallback if fallback is not None else start,end,pairs)
+        expr = literal_expression(tokens,fallback if fallback is not None else start,end,php)
         if expr is None:
             continue
         name = lhs.lstrip("$")
@@ -328,31 +373,50 @@ def bindings(text, path, suspicious, assembled, hide):
             grouped[name] = definitions[name]
 
     # Check unassigned assemblies, including a call's argument or a returned array.
+    bound_templates = {part.start for expr in candidates for part in expr.parts
+                       if isinstance(part, Token) and part.quote}
+    has_concat = path.endswith(JS_PATHS + (".java", ".rb"))
     for i,t in enumerate(tokens):
-        if i and not t.quote and i+1 < n and (t.value == "+" or
-                path.endswith(".php") and t.value == "." and tokens[i-1].value.startswith("$")):
-            if i >= 2 and tokens[i-2].value == t.value:
+        if (t.quote and t.start not in bound_templates and interpolating_literal(t, tokens[i-1] if i else None, path)
+                and INTERPOLATED.search(t.value)):
+            candidates.append(Expression([t], True))
+        if has_concat and i >= 2 and not t.quote and t.value == "concat" and i+1 < n:
+            expr = concat_expression(tokens, i, pairs)
+            if expr:
+                candidates.append(expr)
+        if i and not t.quote and i+1 < n and (t.value == "+" or php and t.value == "."):
+            if i >= 2 and not tokens[i-2].quote and tokens[i-2].value == t.value:
                 continue
             end = i+2
-            while end+1 < n and tokens[end].value == t.value:
+            while end+1 < n and not tokens[end].quote and tokens[end].value == t.value:
                 end += 2
-            expr = (Expression([tokens[j].value.lstrip("$") for j in range(i-1,end,2)], True)
-                    if t.value == "." else literal_expression(tokens, i-1,end,pairs))
+            expr = literal_expression(tokens, i-1,end,php)
             if expr:
                 candidates.append(expr)
         if t.value == "[" and not t.quote and i in pairs:
             close = pairs[i]
             if close+2 < n and tokens[close+1].value == "." and tokens[close+2].value == "join":
-                expr = literal_expression(tokens,i,close+1,pairs)
+                expr = literal_expression(tokens,i,close+1,php)
                 if expr:
                     candidates.append(expr)
     for exprs in grouped.values():
         if len(exprs) > 1:
             candidates.append(Expression([p for e in exprs for p in e.parts], True))
+
+    def separator_binding(name):
+        defs = definitions.get(name, ())
+        if len(defs) == 1 and len(defs[0].parts) == 1:
+            part = defs[0].parts[0]
+            if isinstance(part, Token) and part.quote and is_separator(part.value):
+                return part
+        return None
+
+    field_literals(significant, field_name, suspicious, assembled, separator_binding, hide,
+                   max(32768, 20*len(text)), TOO_COMPLEX)
     work = 0
+    inferred = []
     for expr in candidates:
         pieces = []
-        separator_positions = set()
         has_string = False
         for part in expr.parts:
             if isinstance(part,str):
@@ -365,10 +429,7 @@ def bindings(text, path, suspicious, assembled, hide):
                 has_string |= bool(part.quote)
                 pos = 0
                 for ref in INTERPOLATED.finditer(part.value):
-                    fixed = part.value[pos:ref.start()]
-                    if pos and fixed and not ALNUM.search(fixed):
-                        separator_positions.add(len(pieces))
-                    pieces.append(fixed)
+                    pieces.append(part.value[pos:ref.start()])
                     defs = definitions.get(ref[1] or ref[2], ())
                     if len(defs) == 1:
                         pieces.extend(p.value for p in defs[0].parts if isinstance(p,Token))
@@ -379,36 +440,35 @@ def bindings(text, path, suspicious, assembled, hide):
         if work > max(32768, 20*len(text)):
             raise ValueError(TOO_COMPLEX)
         if pieces and has_string:
-            # The complete spelling can match a provider key. For word recognition,
-            # punctuation supplied by the template is not a word of its own.
-            if separator_positions:
-                values = [p for i, p in enumerate(pieces) if i not in separator_positions]
-                private = assembled(values) or assembled(pieces, word_parts=values)
-            else:
-                private = assembled(pieces)
-            if private:
-                jobs.append(expr)
+            # Keep exact spelling for known key shapes. Check the joined values
+            # separately so separators cannot split the spelling evidence.
+            values = [piece for piece in pieces if piece and not is_separator(piece)]
+            if assembled(values) or (values != pieces and assembled(pieces, word_parts=values)):
+                inferred.append(expr)
     seen, expanded = set(), set()
-    pending = deque(jobs)
-    while pending:
-        expr = pending.popleft()
-        if id(expr) in seen:
-            continue
-        seen.add(id(expr))
-        for part in expr.parts:
-            if isinstance(part,str):
-                if part not in expanded:
-                    expanded.add(part)
-                    pending.extend(definitions.get(part, ()))
-            else:
-                # Shell and CI variable references contain no literal credential.
-                if not VARIABLE.fullmatch(part.value):
-                    hide(part.start,part.end)
-                for ref in INTERPOLATED.finditer(part.value):
-                    name = ref[1] or ref[2]
-                    if name not in expanded:
-                        expanded.add(name)
-                        pending.extend(definitions.get(name, ()))
+    # Visit explicit credentials first so they keep full exact-value masking
+    # even when the same definition also participates in an inferred join.
+    for queue, explicit in ((jobs, True), (inferred, False)):
+        pending = deque(queue)
+        while pending:
+            expr = pending.popleft()
+            if id(expr) in seen:
+                continue
+            seen.add(id(expr))
+            for part in expr.parts:
+                if isinstance(part,str):
+                    if part not in expanded:
+                        expanded.add(part)
+                        pending.extend(definitions.get(part, ()))
+                else:
+                    # Shell and CI variable references contain no literal credential.
+                    if not VARIABLE.fullmatch(part.value):
+                        hide(part.start, part.end, repeat=explicit or not is_separator(part.value))
+                    for ref in INTERPOLATED.finditer(part.value):
+                        name = ref[1] or ref[2]
+                        if name not in expanded:
+                            expanded.add(name)
+                            pending.extend(definitions.get(name, ()))
     return tokens, comments
 
 

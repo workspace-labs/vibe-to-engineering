@@ -1,5 +1,11 @@
 # Latest update — 2026-12-01
 
+## Source reading, Round 2 Fix 5
+
+The **0.8.0-dev** reader uses the pieces on either side of punctuation, whitespace and written escapes to recognize joined credentials. The reader also handles a separator stored in a constant, member joins and adjacent Python strings. An ordinary translation key can reuse an escape that appears in a hidden join. The reader keeps it visible in the translation key.
+
+[Fix 5 validation](TEST-EVIDENCE.md)
+
 ## Source reading and important files, Round 2 Fix 4
 
 The **0.8.0-dev** reader recognizes joined credentials across punctuation and spaces. Ordinary translation keys, addresses, dates, versions, CSS class names, names and routes in the comparison fixtures stay readable. An awaited JavaScript header reference stays visible without adding a possible-key lead.

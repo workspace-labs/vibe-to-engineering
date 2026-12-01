@@ -2,6 +2,8 @@
 
 ## [0.8.0-dev] - 2026-11-30
 
+- Recognize punctuation, spaces and written escapes between credential fragments in literal joins. Cover separator constants, member joins, adjacent Python strings and supported appends. Keep a separator hidden in the flagged join local to that occurrence, and preserve complete Python alphabet tables.
+
 - Hide credential fragments joined inside strings with fixed punctuation or spaced references, including PHP braced variables. Preserve ordinary joined labels and JavaScript authorization templates that await a value. Templates with a quoted credential argument still receive a masking label.
 
 - Hide values assembled from short pieces, multiline credential defaults, spaced connection-string passwords, Docker environment literals and quoted curl credentials. Keep ordinary storage-key constants, header templates, password-field variable references and sentences about Bearer authentication readable. Flag a reference to Python’s unverified TLS context factory as an app setting.

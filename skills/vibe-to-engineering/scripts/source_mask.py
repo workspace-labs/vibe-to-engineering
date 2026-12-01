@@ -4,6 +4,7 @@ import binascii
 import os
 import re
 from bisect import bisect_right
+from itertools import chain
 from urllib.parse import unquote
 
 from source_mask_expr import bindings, field_classifier
@@ -65,10 +66,11 @@ def mask_source_with_lines(text, path=""):
     path = os.fsdecode(path).lower()
     lockfile = os.path.basename(path).endswith((".lock", "lock.json", "lock.yaml"))
     spans = []
+    local_spans = []
 
-    def hide(start, end):
+    def hide(start, end, *, repeat=True):
         if end > start:
-            spans.append((start, end))
+            (spans if repeat else local_spans).append((start, end))
 
     def suspicious(value):
         return recognized(value) or opaque(value)
@@ -129,7 +131,7 @@ def mask_source_with_lines(text, path=""):
     # specific public formats. Raw provider matches still win inside every exempt context.
     public = public_literals(tokens, path, suspicious)
     public = {span for span in public if not recognized(text[span[0]:span[1]]) and not decoded_key(text[span[0]:span[1]])}
-    covered = sorted(a for a,_ in spans)
+    covered = sorted(a for a,_ in chain(spans, local_spans))
     for token in tokens:
         if not token.quote or (token.start,token.end) in public:
             continue
@@ -146,7 +148,7 @@ def mask_source_with_lines(text, path=""):
         comment = prefix.endswith(("#", "//", "/*", "--"))
         if decoded_key(value) or (comment and opaque(value)):
             hide(*match.span())
-    if not spans:
+    if not spans and not local_spans:
         return text, ()
     protected = set(permission_literals(text)) if path.endswith((".yaml",".yml")) else set()
     code_names = path.endswith((".js", ".jsx", ".ts", ".tsx", ".py", ".rb", ".go", ".cs", ".java",
@@ -176,13 +178,15 @@ def mask_source_with_lines(text, path=""):
         pos = bisect_right(guard,(span[0],len(text)+1))-1
         return pos < 0 or guard[pos][1] < span[1]
     spans = [span for span in spans if is_value(span)]
+    values = {text[a:b] for a,b in spans if 4 <= b-a <= 4096}
+    # A join can hide a separator locally without hiding every use of it.
+    spans.extend(span for span in local_spans if is_value(span))
     if not spans:
         return text, ()
     # Index exact values once. A second occurrence qualifies only in another literal or
     # as a complete comment word. An identifier sharing part of a value always survives.
     newlines = [m.end() for m in re.finditer(r"\r\n|\r|\n", text)]
     key_lines = {bisect_right(newlines, start)+1 for start, _ in spans}
-    values = {text[a:b] for a,b in spans if 4 <= b-a <= 4096}
     repeated_config(text,path,values,hide)
     for t in tokens:
         if t.quote and t.value in values and is_value((t.start,t.end)):
