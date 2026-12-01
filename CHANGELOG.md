@@ -2,6 +2,8 @@
 
 ## [0.8.0-dev] - 2026-11-30
 
+- Mask short credential pieces assembled by supported string joins and formatting calls, including when returned or passed to another call. Trace joined members of sealed, generically frozen and type-asserted TypeScript objects.
+
 - Resolve the names of typed and frozen string declarations and TypeScript object members. Mask joined fragments across continued Python strings and other supported layouts, including PHP `implode` and `join`. Keep readable CSS class joins and character tables visible.
 
 - Recognize punctuation, spaces and written escapes between credential fragments in literal joins. Cover separator constants, member joins, adjacent Python strings and supported appends. Keep a separator hidden in the flagged join local to that occurrence, and preserve complete Python alphabet tables.

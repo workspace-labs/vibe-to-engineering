@@ -18,9 +18,32 @@ TOKEN = re.compile(r"""//|--|/\*|===|!==|:=|=>|==|!=|<=|>=|\.=|<<|\+=|\?\?|\|\||
 INTERPOLATED = re.compile(r"[$#]?\{\s*\$?([A-Za-z_]\w*)\s*\}|\$([A-Za-z_]\w*)")
 JS_PATHS = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs")
 PHP_JOINS = ("implode", "join")
+FORMAT_PERCENT = re.compile(r"%[s%]")
+FORMAT_BRACE = re.compile(r"\{(?:[0-9]+)?\}|\{\{|\}\}")
+FORMAT_CALLS = {
+    (".py", "", "format"): FORMAT_BRACE,
+    (".kt", "", "format"): FORMAT_PERCENT,
+    (".rb", None, "format"): FORMAT_PERCENT,
+    (".rb", "Kernel", "format"): FORMAT_PERCENT,
+    (".php", None, "sprintf"): FORMAT_PERCENT,
+    (".java", "String", "format"): FORMAT_PERCENT,
+    (".cs", "String", "format"): FORMAT_BRACE,
+    (".cs", "string", "format"): FORMAT_BRACE,
+    (".go", "fmt", "sprintf"): FORMAT_PERCENT,
+}
+JOIN_CALLS = {
+    (".py", "", "join"), (".kt", ")", "jointostring"), (".java", "String", "join"),
+    (".cs", "String", "join"), (".cs", "string", "join"), (".go", "strings", "join"),
+}
+CALL_METHODS = {signature[2] for signature in set(FORMAT_CALLS) | JOIN_CALLS}
+CALL_LANGUAGES = {signature[0] for signature in set(FORMAT_CALLS) | JOIN_CALLS}
+HTTP_COMPONENT = re.compile(r"(?i)(?:get|head|post|put|patch|delete|options|trace|connect|"
+                            r"utf-(?:8|16(?:le|be)?|32(?:le|be)?)|us-ascii|"
+                            r"(?:application|audio|font|image|multipart|text|video)/[a-z][a-z0-9.+-]{1,23})")
 NAME = re.compile(r"[a-zA-Z_$][\w$]*\Z")
 BRACKETS = {"(": ")", "[": "]", "{": "}"}
 BREAK = {"\n", "\r", "\r\n"}
+TYPE_PUNCTUATION = BREAK | {"<", ">", ".", ",", "[", "]", "|", "&"}
 LIMIT = 140000
 TOO_COMPLEX = "source exceeds masking complexity limit"
 SUFFIX = re.compile(r"(?:secrets?|tokens?|api_?keys?|(?:access|public|private|signing|encryption|auth|session|service|"
@@ -90,7 +113,9 @@ def tokenize(text, path):
         quote = ""
         if path.endswith((".jsx", ".tsx")):
             if value == "<" and at < len(text) and (text[at].isalpha() or text[at] == "/"):
-                jsx_tag = "closing" if text[at] == "/" else "opening"
+                wrapper = path.endswith(".tsx") and object_wrapper(tokens, len(tokens)-3, True)
+                if not wrapper:
+                    jsx_tag = "closing" if text[at] == "/" else "opening"
             elif value == ">" and jsx_tag:
                 if jsx_tag == "opening" and text[start-1:start] != "/":
                     at = JSX_TEXT.match(text, at).end()
@@ -166,6 +191,7 @@ def expression_bounds(tokens, pairs):
 class Expression(NamedTuple):
     parts: list  # ordered literal tokens and/or simple variable names
     joined: bool
+    layout: tuple = ()  # when different, includes public syntax used to reconstruct the value
 
 
 def literal_expression(tokens, start, end, path):
@@ -276,6 +302,151 @@ def skip_breaks(tokens, start, end):
     while start < end and not tokens[start].quote and tokens[start].value in BREAK:
         start += 1
     return start
+
+
+def matches(tokens, start, *values):
+    if start < 0 or start + len(values) > len(tokens):
+        return False
+    return all(not token.quote and token.value == value
+               for token, value in zip(tokens[start:start+len(values)], values))
+
+
+def flat_arguments(tokens, start, end):
+    """Accept a comma-delimited list of literals and local names, with an optional trailing comma."""
+    parts = []
+    for i in range(start, end, 2):
+        token = tokens[i]
+        if token.quote or token.value[0].isdigit():
+            parts.append(token)
+        elif NAME.fullmatch(token.value):
+            parts.append(token.value.lstrip("$"))
+        else:
+            return None
+        if i+1 < end and not matches(tokens, i+1, ","):
+            return None
+    return parts
+
+
+def format_expression(template, arguments, placeholders):
+    if not template.quote or not arguments:
+        return None
+    layout, fixed = [], []
+    cursor, auto = 0, 0
+    used = set()
+
+    def keep_fixed(start, end):
+        if end > start:
+            text = template.value[start:end]
+            part = Token(text, template.start+start, template.start+end, template.quote)
+            layout.append(part)
+            if not is_separator(text):
+                fixed.append(part)
+
+    for match in placeholders.finditer(template.value):
+        keep_fixed(cursor, match.start())
+        slot = match[0]
+        if slot in ("%%", "{{", "}}"):
+            layout.append(Token(slot[0], template.start+match.start(), template.start+match.end(), template.quote))
+        else:
+            if slot in ("%s", "{}"):
+                index = auto
+                auto += 1
+            else:
+                if len(slot) > len(str(len(arguments))) + 2:
+                    return None
+                index = int(slot[1:-1])
+            if index >= len(arguments):
+                return None
+            used.add(index)
+            layout.append(arguments[index])
+        cursor = match.end()
+    if len(used) != len(arguments):
+        return None
+    keep_fixed(cursor, len(template.value))
+    return Expression([*arguments, *fixed], True, tuple(layout))
+
+
+def join_call(tokens, pairs, owner, opening, end, lang):
+    """Collect the value list and its literal separator in supported join signatures."""
+    if lang == ".py":
+        container = opening+1
+        close = pairs.get(container)
+        if (close is None or not (matches(tokens, container, "[") or matches(tokens, container, "("))
+                or not (close+1 == end or close+2 == end and matches(tokens, close+1, ","))):
+            return None
+        separator = tokens[owner]
+        parts = flat_arguments(tokens, container+1, close)
+    elif lang == ".kt":
+        container = pairs.get(owner, owner)
+        if not matches(tokens, container-1, "listOf", "(") or end != opening+2:
+            return None
+        separator = tokens[opening+1]
+        parts = flat_arguments(tokens, container+1, owner)
+    elif lang == ".go":
+        container = opening+4
+        close = pairs.get(container)
+        if (not matches(tokens, opening+1, "[", "]", "string", "{") or close is None
+                or not matches(tokens, close+1, ",")
+                or not (close+3 == end or close+4 == end and matches(tokens, close+3, ","))):
+            return None
+        separator = tokens[close+2]
+        parts = flat_arguments(tokens, container+1, close)
+    else:
+        if opening+2 >= end or not matches(tokens, opening+2, ","):
+            return None
+        separator = tokens[opening+1]
+        parts = flat_arguments(tokens, opening+3, end)
+    if not separator.quote or not parts:
+        return None
+    layout = [parts[0]]
+    for part in parts[1:]:
+        layout.extend((separator, part))
+    # The separator is syntax unless it contributes non-separator text to the value.
+    if len(parts) > 1 and not is_separator(separator.value):
+        parts.append(separator)
+    return Expression(parts, True, tuple(layout))
+
+
+def assembly_calls(tokens, lang):
+    """Index known text-building expressions by source position for all usage positions."""
+    if lang not in CALL_LANGUAGES:
+        return {}
+    pairs = partners(tokens)
+    calls = {}
+    for i, token in enumerate(tokens):
+        if token.quote or i+1 not in pairs or not matches(tokens, i+1, "("):
+            continue
+        method = token.value.lower()
+        opening = i+1
+        end = pairs[opening]
+        start = i
+        if method == "%" and lang == ".py" and i and tokens[i-1].quote:
+            start = i-1
+            expr = format_expression(tokens[start], flat_arguments(tokens, opening+1, end), FORMAT_PERCENT)
+        elif method in CALL_METHODS:
+            owner = None
+            if i >= 2 and matches(tokens, i-1, "."):
+                start = i-2
+                owner = "" if tokens[start].quote else tokens[start].value
+            elif matches(tokens, i-1, "->") or matches(tokens, i-1, ":"):
+                continue
+            signature = (lang, owner, method)
+            placeholders = FORMAT_CALLS.get(signature)
+            if placeholders is not None and owner == "":
+                expr = format_expression(tokens[start], flat_arguments(tokens, opening+1, end), placeholders)
+            elif placeholders is not None and opening+2 < end and matches(tokens, opening+2, ","):
+                expr = format_expression(tokens[opening+1], flat_arguments(tokens, opening+3, end), placeholders)
+            elif signature in JOIN_CALLS:
+                expr = join_call(tokens, pairs, start, opening, end, lang)
+                if owner == ")":
+                    start = pairs.get(start, start)-1
+            else:
+                continue
+        else:
+            continue
+        if expr:
+            calls[tokens[start].start] = (tokens[end].end, expr)
+    return calls
 
 
 def php_join_expression(tokens, i, pairs):
@@ -393,8 +564,30 @@ def split_generic_assignments(tokens, pairs):
     return result
 
 
-def object_opening(tokens, start, end):
-    """Find an object literal inside grouping or the Object.freeze wrapper."""
+def after_type_arguments(tokens, start, end):
+    """Skip a simple type assertion or generic wrapper argument."""
+    depth = 0
+    for i in range(start, end):
+        token = tokens[i]
+        value = token.value
+        if token.quote or not (NAME.fullmatch(value) or value in TYPE_PUNCTUATION):
+            break
+        if value == "<":
+            depth += 1
+        elif value == ">":
+            depth -= 1
+            if not depth:
+                return skip_breaks(tokens, i+1, end)
+    return end
+
+
+def object_wrapper(tokens, start, typescript):
+    return (matches(tokens, start, "Object", ".", "freeze") or
+            typescript and matches(tokens, start, "Object", ".", "seal"))
+
+
+def object_opening(tokens, start, end, typescript, assertions):
+    """Find an object literal inside grouping, an assertion or an object wrapper."""
     while start < end:
         token = tokens[start]
         if token.quote:
@@ -404,12 +597,58 @@ def object_opening(tokens, start, end):
         if token.value in BREAK or token.value == "(":
             start += 1
             continue
-        wrapper = tokens[start:start+4]
-        if tuple(t.value for t in wrapper) == ("Object", ".", "freeze", "(") and not any(t.quote for t in wrapper):
-            start += 4
+        if assertions and token.value == "<":
+            start = after_type_arguments(tokens, start, end)
             continue
+        if object_wrapper(tokens, start, typescript):
+            opening = skip_breaks(tokens, start+3, end)
+            if typescript and matches(tokens, opening, "<"):
+                opening = after_type_arguments(tokens, opening, end)
+            if opening < end and matches(tokens, opening, "("):
+                start = opening+1
+                continue
         break
     return None
+
+
+def resolved_pieces(expr, definitions, remaining):
+    """Resolve local literals, bounding expansion of flat call arguments as they are read."""
+    pieces = []
+    has_string = False
+    added = 0
+    bounded = bool(expr.layout)
+    if bounded and sum(len(part.value) for part in expr.layout if isinstance(part, Token)) > remaining:
+        raise ValueError(TOO_COMPLEX)
+
+    def append(value):
+        nonlocal added
+        if bounded:
+            added += max(1, len(value))
+            if added > remaining:
+                raise ValueError(TOO_COMPLEX)
+        pieces.append(value)
+
+    def expand(name):
+        nonlocal has_string
+        defs = definitions.get(name, ())
+        if len(defs) == 1:
+            for literal in defs[0].parts:
+                if isinstance(literal, Token):
+                    has_string |= bool(literal.quote)
+                    append(literal.value)
+
+    for part in expr.layout or expr.parts:
+        if isinstance(part, str):
+            expand(part)
+        else:
+            has_string |= bool(part.quote)
+            pos = 0
+            for ref in INTERPOLATED.finditer(part.value):
+                append(part.value[pos:ref.start()])
+                expand(ref[1] or ref[2])
+                pos = ref.end()
+            append(part.value[pos:])
+    return pieces, has_string, added if bounded else sum(map(len, pieces))
 
 
 def bindings(text, path, suspicious, assembled, hide):
@@ -435,9 +674,11 @@ def bindings(text, path, suspicious, assembled, hide):
         tokens = joined_lines(tokens, path, pairs)
         pairs = partners(tokens)
     significant = [t for t in tokens if t.quote or t.value not in BREAK]
+    language = "." + path.rsplit(".", 1)[-1] if "." in path else ""
+    calls = assembly_calls(significant, language)
     ends = expression_bounds(tokens, pairs)
     definitions, jobs, grouped = defaultdict(list), [], defaultdict(list)
-    candidates = []
+    candidates = [expr for _, expr in calls.values()]
     n = len(tokens)
     visits = 0
     append_receivers = {}
@@ -516,7 +757,7 @@ def bindings(text, path, suspicious, assembled, hide):
             start += 1
         end = ends[start]
         if javascript and op.value == "=" and NAME.fullmatch(lhs):
-            opening = object_opening(tokens, start, end)
+            opening = object_opening(tokens, start, end, typescript, language == ".ts")
             if opening is not None:
                 object_owners[opening] = lhs
         # Check only top-level fallback branches. Arguments inside checkRole(...) and
@@ -554,7 +795,8 @@ def bindings(text, path, suspicious, assembled, hide):
                     key = True
             cursor = max(cursor, pairs.get(cursor,cursor)) + 1
         rhs = fallback if fallback is not None else start
-        expr = None
+        call = calls.get(tokens[rhs].start) if rhs < end else None
+        expr = call[1] if call is not None and tokens[end-1].end == call[0] else None
         if php and rhs < end and not tokens[rhs].quote and tokens[rhs].value.lower() in PHP_JOINS:
             expr = php_join_expression(tokens, rhs, pairs)
             if expr:
@@ -567,7 +809,7 @@ def bindings(text, path, suspicious, assembled, hide):
         definitions[name].append(expr)
         if named_key or fallback is not None and key:
             jobs.append(expr)
-        if expr.joined:
+        if expr.joined and (call is None or expr is not call[1]):
             candidates.append(expr)
         if start < end and tokens[start].value in ("[","(") and not tokens[start].quote and name not in joined_lists:
             continue
@@ -620,36 +862,22 @@ def bindings(text, path, suspicious, assembled, hide):
 
     field_literals(significant, object_owners, field_name, suspicious, assembled, separator_binding, hide,
                    max(32768, 20*len(text)), TOO_COMPLEX)
+    work_limit = max(32768, 20*len(text))
     work = 0
     inferred = []
     for expr in candidates:
-        pieces = []
-        has_string = False
-        for part in expr.parts:
-            if isinstance(part,str):
-                defs = definitions.get(part, ())
-                if len(defs) == 1:
-                    literals = [p for p in defs[0].parts if isinstance(p,Token)]
-                    has_string |= any(p.quote for p in literals)
-                    pieces.extend(p.value for p in literals)
-            else:
-                has_string |= bool(part.quote)
-                pos = 0
-                for ref in INTERPOLATED.finditer(part.value):
-                    pieces.append(part.value[pos:ref.start()])
-                    defs = definitions.get(ref[1] or ref[2], ())
-                    if len(defs) == 1:
-                        pieces.extend(p.value for p in defs[0].parts if isinstance(p,Token))
-                    pos = ref.end()
-                pieces.append(part.value[pos:])
-        size = sum(map(len,pieces))
+        pieces, has_string, size = resolved_pieces(expr, definitions, work_limit-work)
         work += size
-        if work > max(32768, 20*len(text)):
+        if work > work_limit:
             raise ValueError(TOO_COMPLEX)
         if pieces and has_string:
             # Keep exact spelling for known key shapes. Check the joined values
             # separately so separators cannot split the spelling evidence.
             values = bem_words(pieces) or [piece for piece in pieces if piece and not is_separator(piece)]
+            # Public HTTP metadata can look opaque after its original boundaries disappear.
+            if (expr.layout and values and all(HTTP_COMPONENT.fullmatch(value) and not suspicious(value)
+                                               for value in values)):
+                continue
             if assembled(values) or (values != pieces and assembled(pieces, word_parts=values)):
                 inferred.append(expr)
     seen, expanded = set(), set()

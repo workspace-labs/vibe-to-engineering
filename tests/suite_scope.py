@@ -19,6 +19,7 @@ test_mask_fix1_work.MaskWork test_read_source_fix1.ReaderLimits test_plan_print_
 test_mask_fix3_joined.JoinedMask test_mask_fix3_context.ContextCorrections
 test_mask_fix5_joins.SeparatorMask
 test_mask_fix6_layouts.DeclarationMask
+test_mask_fix7_calls.CallMask
 test_final_fingerprint.FinalFingerprint test_secret_folder_links.FolderCoverage
 """.split())
 
@@ -26,6 +27,7 @@ NATIVE_GROUPS = PORTABLE_GROUPS | frozenset("""
 test_mask_fix3_joined.JoinedReader test_mask_fix3_context.ContextReader
 test_mask_fix5_joins.SeparatorReader
 test_mask_fix6_layouts.DeclarationReader
+test_mask_fix7_calls.CallReader
 test_read_source_fix1.LinkedRulePublication test_mask_fix1.MaskReaderFix
 test_plan_important.PlanImportantPublication test_read_source.ReaderFiles test_source_outputs.SourceOutputs
 test_masking_proof.MaskingProof test_reader_reported_errors.ReaderReportedErrors

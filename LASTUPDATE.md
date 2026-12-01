@@ -1,5 +1,11 @@
 # Latest update — 2026-12-01
 
+## Source reading, Round 2 Fix 7
+
+The **0.8.0-dev** reader follows short pieces through supported join and formatting calls and through three additional TypeScript object wrappers. It checks these calls in assignments, returns and arguments, including multiline calls. Large expansions use the existing masking work limit.
+
+[Fix 7 validation](TEST-EVIDENCE.md)
+
 ## Source reading, Round 2 Fix 6
 
 The **0.8.0-dev** reader follows joined pieces declared as typed or frozen constants, stored in a typed or wrapped object, or split across lines. It also recognizes PHP `implode` and `join`. The new tests retain ordinary labels and multiline character tables.
