@@ -1,5 +1,11 @@
 # Latest update — 2026-12-01
 
+## Source reading, Round 2 Fix 6
+
+The **0.8.0-dev** reader follows joined pieces declared as typed or frozen constants, stored in a typed or wrapped object, or split across lines. It also recognizes PHP `implode` and `join`. The new tests retain ordinary labels and multiline character tables.
+
+[Fix 6 validation](TEST-EVIDENCE.md)
+
 ## Source reading, Round 2 Fix 5
 
 The **0.8.0-dev** reader uses the pieces on either side of punctuation, whitespace and written escapes to recognize joined credentials. The reader also handles a separator stored in a constant, member joins and adjacent Python strings. An ordinary translation key can reuse an escape that appears in a hidden join. The reader keeps it visible in the translation key.

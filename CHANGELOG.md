@@ -2,6 +2,8 @@
 
 ## [0.8.0-dev] - 2026-11-30
 
+- Resolve the names of typed and frozen string declarations and TypeScript object members. Mask joined fragments across continued Python strings and other supported layouts, including PHP `implode` and `join`. Keep readable CSS class joins and character tables visible.
+
 - Recognize punctuation, spaces and written escapes between credential fragments in literal joins. Cover separator constants, member joins, adjacent Python strings and supported appends. Keep a separator hidden in the flagged join local to that occurrence, and preserve complete Python alphabet tables.
 
 - Hide credential fragments joined inside strings with fixed punctuation or spaced references, including PHP braced variables. Preserve ordinary joined labels and JavaScript authorization templates that await a value. Templates with a quoted credential argument still receive a masking label.

@@ -3,7 +3,7 @@ from collections import defaultdict, deque
 from typing import NamedTuple
 import re
 
-from source_mask_literals import adjacent_strings, field_literals, is_separator
+from source_mask_literals import adjacent_strings, bem_words, field_literals, is_separator
 
 
 class Token(NamedTuple):
@@ -17,6 +17,7 @@ TOKEN = re.compile(r"""//|--|/\*|===|!==|:=|=>|==|!=|<=|>=|\.=|<<|\+=|\?\?|\|\||
                    '"""' + r"""|['"`]|\r\n|\r|\n|[^\s]""")
 INTERPOLATED = re.compile(r"[$#]?\{\s*\$?([A-Za-z_]\w*)\s*\}|\$([A-Za-z_]\w*)")
 JS_PATHS = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs")
+PHP_JOINS = ("implode", "join")
 NAME = re.compile(r"[a-zA-Z_$][\w$]*\Z")
 BRACKETS = {"(": ")", "[": "]", "{": "}"}
 BREAK = {"\n", "\r", "\r\n"}
@@ -167,7 +168,7 @@ class Expression(NamedTuple):
     joined: bool
 
 
-def literal_expression(tokens, start, end, php):
+def literal_expression(tokens, start, end, path):
     parts = []
     joined = False
     # A function body, object literal, property lookup or ordinary function call supplies no literal here.
@@ -184,8 +185,14 @@ def literal_expression(tokens, start, end, php):
                 return None  # subscript looks up a value, its key is not the value
             if v in ("+", "join", "concat"):
                 joined = True
-        elif v == "." and php:
+        elif v == "." and path.endswith(".php"):
             joined = True
+        elif (v == "." and path.endswith(".rb") and i+1 < end and not tokens[i+1].quote
+              and tokens[i+1].value == "freeze"):
+            i += 2
+            if i+1 < end and tokens[i].value == "(" and tokens[i+1].value == ")":
+                i += 2
+            continue
         elif v in ("(", ")", "]", ".") or v in BREAK:
             if v == "." and (i+1 >= end or tokens[i+1].value not in ("join", "concat")):
                 return None
@@ -213,38 +220,196 @@ def interpolating_literal(token, previous, path):
                 and previous.end == token.start - len(token.quote))
     if token.quote != '"':
         return False
+    if path.endswith(".cs"):
+        return previous is not None and previous.value == "$" and previous.end == token.start - 1
     if path.endswith(".rb"):
         return "#{" in token.value
     return path.endswith((".php", ".kt")) and "$" in token.value
 
 
-def concat_expression(tokens, i, pairs):
+def concat_expression(tokens, i, pairs, *, static=False):
     """Collect a simple receiver and successive concat calls as one expression."""
     start = i - 2
     receiver = tokens[start]
-    if (tokens[i-1].quote or tokens[i-1].value != "." or i+1 not in pairs or tokens[i+1].value != "("
-            or not (receiver.quote or NAME.fullmatch(receiver.value))
-            or start and tokens[start-1].value in (".", "->")):
+    if tokens[i-1].quote or tokens[i-1].value != "." or i+1 not in pairs or tokens[i+1].value != "(":
+        return None
+    if static:
+        if receiver.quote or receiver.value not in ("String", "string"):
+            return None
+        if start and tokens[start-1].value == "." and (start < 2 or tokens[start-2].value != "System"):
+            return None
+        args = simple_parts(tokens, i+2, pairs[i+1])
+        return Expression(args, True) if args else None
+    if not (receiver.quote or NAME.fullmatch(receiver.value)) or start and tokens[start-1].value in (".", "->"):
         return None
     parts = [receiver if receiver.quote else receiver.value.lstrip("$")]
     while True:
         close = pairs[i+1]
-        for j in range(i+2, close):
-            arg = tokens[j]
-            if arg.quote or arg.value and arg.value[0].isdigit():
-                parts.append(arg)
-            elif arg.value == "," or arg.value in BREAK:
-                continue
-            elif NAME.fullmatch(arg.value):
-                parts.append(arg.value.lstrip("$"))
-            else:
-                # Another call or lookup does not provide simple literal parts.
-                return None
+        args = simple_parts(tokens, i+2, close)
+        if args is None:
+            return None
+        parts.extend(args)
         tail = tokens[close+1:close+4]
         if (len(tail) != 3 or any(t.quote for t in tail) or
                 tuple(t.value for t in tail) != (".", "concat", "(") or close+3 not in pairs):
             return Expression(parts, True)
         i = close+2
+
+
+def simple_parts(tokens, start, end):
+    """Collect flat literal or named arguments without walking nested calls."""
+    parts = []
+    for i in range(start, end):
+        token = tokens[i]
+        if token.quote or token.value and token.value[0].isdigit():
+            parts.append(token)
+        elif token.value == "," or token.value in BREAK:
+            continue
+        elif NAME.fullmatch(token.value):
+            parts.append(token.value.lstrip("$"))
+        else:
+            return None
+    return parts
+
+
+def skip_breaks(tokens, start, end):
+    while start < end and not tokens[start].quote and tokens[start].value in BREAK:
+        start += 1
+    return start
+
+
+def php_join_expression(tokens, i, pairs):
+    """Read implode(separator, [pieces]) and its join alias."""
+    opening = i + 1
+    close = pairs.get(opening, opening)
+    if (close == opening or tokens[opening].value != "(" or
+            i and tokens[i-1].value == "->" or i >= 2 and tokens[i-2].value == tokens[i-1].value == ":"):
+        return None
+    start = skip_breaks(tokens, opening+1, close)
+    sep = None
+    if start < close:
+        after = skip_breaks(tokens, start+1, close)
+        if after < close and not tokens[after].quote and tokens[after].value == ",":
+            token = tokens[start]
+            if not token.quote and not NAME.fullmatch(token.value):
+                return None
+            sep = token if token.quote else token.value.lstrip("$")
+            start = skip_breaks(tokens, after+1, close)
+    if start >= close or tokens[start].quote:
+        return None
+    long_array = tokens[start].value.lower() == "array"
+    if long_array:
+        start = skip_breaks(tokens, start+1, close)
+    if start >= close or tokens[start].quote or tokens[start].value != ("(" if long_array else "[") or start not in pairs:
+        return None
+    end = pairs[start]
+    tail = skip_breaks(tokens, end+1, close)
+    if tail < close and not tokens[tail].quote and tokens[tail].value == ",":
+        tail = skip_breaks(tokens, tail+1, close)
+    if tail != close:
+        return None
+    parts = simple_parts(tokens, start+1, end)
+    if not parts:
+        return None
+    if sep is not None and len(parts) > 1:
+        parts = [parts[0], *(part for piece in parts[1:] for part in (sep, piece))]
+    return Expression(parts, True)
+
+
+def php_constant(tokens, i, pairs):
+    opening = i + 1
+    close = pairs.get(opening, opening)
+    if close == opening or tokens[opening].quote or tokens[opening].value != "(":
+        return None
+    name = skip_breaks(tokens, opening+1, close)
+    if name == close or not tokens[name].quote or not NAME.fullmatch(tokens[name].value):
+        return None
+    separator = skip_breaks(tokens, name+1, close)
+    if separator == close or tokens[separator].quote or tokens[separator].value != ",":
+        return None
+    start = skip_breaks(tokens, separator+1, close)
+    if start == close or not tokens[start].quote or skip_breaks(tokens, start+1, close) != close:
+        return None
+    return tokens[name].value, Expression([tokens[start]], False)
+
+
+def joined_lines(tokens, path, pairs):
+    """Keep plus chains that continue onto the next physical line."""
+    kept = []
+    closings = []
+    python = path.endswith(".py")
+    for i, token in enumerate(tokens):
+        partner = pairs.get(i, i)
+        if python and partner > i:
+            closings.append(partner)
+        elif closings and closings[-1] == i:
+            closings.pop()
+        if not token.quote and token.value in BREAK and i:
+            prev = tokens[i-1]
+            if not prev.quote and prev.value == "+" and (not python or closings):
+                continue
+            if python and closings and i+1 < len(tokens) and not tokens[i+1].quote and tokens[i+1].value == "+":
+                continue
+        kept.append(token)
+    return kept
+
+
+def annotation_name(tokens, end, pairs, *, angles=0, declaration=False):
+    """Find the name in a declaration ending with a Python or TypeScript annotation."""
+    i = end - 1
+    while i >= 0:
+        token = tokens[i]
+        value = token.value
+        if token.quote or not angles and value in BREAK or value in ("=", ";", "=>", ">="):
+            break
+        opening = pairs.get(i, i)
+        if opening < i:
+            i = opening - 1
+            continue
+        if value == ">":
+            angles += 1
+        elif value == "<" and angles:
+            angles -= 1
+        elif not angles:
+            if value == ":" and i and not tokens[i-1].quote and NAME.fullmatch(tokens[i-1].value):
+                if declaration and (i < 2 or tokens[i-2].quote or tokens[i-2].value not in ("const", "let", "var")):
+                    return None
+                return tokens[i-1].value
+            if not NAME.fullmatch(value) and value not in (".", "|", "&", "?"):
+                break
+        i -= 1
+    return None
+
+
+def split_generic_assignments(tokens, pairs):
+    """Split a compact generic declaration's closing angle and assignment."""
+    result = []
+    for i, token in enumerate(tokens):
+        if not token.quote and token.value == ">=" and annotation_name(tokens, i, pairs, angles=1, declaration=True):
+            boundary = token.start + 1
+            result.extend((Token(">", token.start, boundary, ""), Token("=", boundary, token.end, "")))
+        else:
+            result.append(token)
+    return result
+
+
+def object_opening(tokens, start, end):
+    """Find an object literal inside grouping or the Object.freeze wrapper."""
+    while start < end:
+        token = tokens[start]
+        if token.quote:
+            break
+        if token.value == "{":
+            return token.start
+        if token.value in BREAK or token.value == "(":
+            start += 1
+            continue
+        wrapper = tokens[start:start+4]
+        if tuple(t.value for t in wrapper) == ("Object", ".", "freeze", "(") and not any(t.quote for t in wrapper):
+            start += 4
+            continue
+        break
+    return None
 
 
 def bindings(text, path, suspicious, assembled, hide):
@@ -256,17 +421,32 @@ def bindings(text, path, suspicious, assembled, hide):
         tokens = [t for i,t in enumerate(tokens)
                   if t.quote or t.value not in BREAK or not (i and tokens[i-1].value in infix or
                                                               i+1 < len(tokens) and tokens[i+1].value in infix)]
-    significant = [t for t in tokens if t.quote or t.value not in BREAK]
     field_name = field_classifier(path)
-    if path.endswith(".py"):
-        adjacent_strings(tokens, suspicious, assembled, hide)
     pairs = partners(tokens)
+    typescript = path.endswith((".ts", ".tsx"))
+    if typescript:
+        normalized = split_generic_assignments(tokens, pairs)
+        if len(normalized) != len(tokens):
+            tokens = normalized
+            pairs = partners(tokens)
+    if path.endswith(".py"):
+        adjacent_strings(tokens, pairs, suspicious, assembled, hide)
+    if path.endswith((".py", ".rb", ".go")):
+        tokens = joined_lines(tokens, path, pairs)
+        pairs = partners(tokens)
+    significant = [t for t in tokens if t.quote or t.value not in BREAK]
     ends = expression_bounds(tokens, pairs)
     definitions, jobs, grouped = defaultdict(list), [], defaultdict(list)
     candidates = []
     n = len(tokens)
     visits = 0
     append_receivers = {}
+    object_owners = {}
+    bound_php_joins = set()
+    javascript = path.endswith(JS_PATHS)
+    annotated = typescript or path.endswith((".py", ".kt"))
+    go = path.endswith(".go")
+    csharp = path.endswith(".cs")
     joined_lists = set()
     for j,t in enumerate(significant):
         if t.quote or t.value != "join" or j < 2 or significant[j-1].value != ".":
@@ -277,12 +457,23 @@ def bindings(text, path, suspicious, assembled, hide):
         if (owner.quote or path.endswith(".py")) and j+2 < len(significant) and significant[j+1].value == "(":
             joined_lists.add(significant[j+2].value)
     for i, op in enumerate(tokens[:-1]):
+        if php and not op.quote and op.value.lower() == "define":
+            binding = php_constant(tokens, i, pairs)
+            if binding:
+                name, expr = binding
+                definitions[name].append(expr)
+                if field_name(name):
+                    jobs.append(expr)
+                continue
         if not i or op.quote:
             continue
         prev = tokens[i-1]
         lhs = prev.value
         if op.value in ("=", ":=", ":", "+=", ".=", "<<"):
-            if lhs == "]" and i >= 3 and tokens[i-2].quote:
+            typed = annotation_name(tokens, i, pairs) if op.value == "=" and annotated else None
+            if typed is not None:
+                lhs = typed
+            elif lhs == "]" and i >= 3 and tokens[i-2].quote:
                 lhs = tokens[i-2].value
             elif lhs == "]" and i >= 4 and tokens[i-3].value == ":" and tokens[i-4].value == "[":
                 lhs = tokens[i-2].value
@@ -294,24 +485,25 @@ def bindings(text, path, suspicious, assembled, hide):
                 lhs = tokens[i-5].value
             elif op.value == "=" and i >= 4 and tokens[i-3].value == ":" and tokens[i-2].value == "&":
                 lhs = tokens[i-4].value
-            elif op.value == "=" and path.endswith(".go") and i >= 2 and lhs == "string":
+            elif op.value == "=" and go and i >= 2 and lhs == "string":
                 lhs = tokens[i-2].value
             elif i >= 3 and tokens[i-2].value == ":":
                 lhs = tokens[i-3].value
-            elif i >= 3 and tokens[i-3].value in ("const", "var") and NAME.fullmatch(tokens[i-2].value):
+            elif go and i >= 3 and tokens[i-3].value in ("const", "var") and NAME.fullmatch(tokens[i-2].value):
                 lhs = tokens[i-2].value
         elif op.value == "=>" and (prev.quote or i >= 2 and tokens[i-2].value == ":"):
             pass
         elif prev.value == "define" and i >= 2 and tokens[i-2].value == "#":
             lhs = op.value
-        elif op.value in ("push", "append") and i >= 2 and prev.value == "." and tokens[i+1].value == "(":
+        elif ((op.value in ("push", "append") or csharp and op.value == "Append")
+              and i >= 2 and prev.value == "." and tokens[i+1].value == "("):
             lhs = append_receivers.get(i-2, tokens[i-2].value)
             end = pairs.get(i+1)
             if end is not None:
                 append_receivers[end] = lhs
-            expr = literal_expression(tokens,i+2,end,php) if end is not None else None
+            expr = literal_expression(tokens,i+2,end,path) if end is not None else None
             if expr:
-                if lhs in joined_lists or op.value == "append" and path.endswith((".java", ".kt")):
+                if lhs in joined_lists or csharp or op.value == "append" and path.endswith((".java", ".kt")):
                     grouped[lhs].append(expr)
                 definitions[lhs].append(expr)
             continue
@@ -323,6 +515,10 @@ def bindings(text, path, suspicious, assembled, hide):
         while start < n and tokens[start].value in BREAK:
             start += 1
         end = ends[start]
+        if javascript and op.value == "=" and NAME.fullmatch(lhs):
+            opening = object_opening(tokens, start, end)
+            if opening is not None:
+                object_owners[opening] = lhs
         # Check only top-level fallback branches. Arguments inside checkRole(...) and
         # selectors in env["API_KEY"] never become source definitions to trace.
         indexed_env = (prev.value == "]" and i >= 4 and tokens[i-3].value == "["
@@ -357,7 +553,14 @@ def bindings(text, path, suspicious, assembled, hide):
                         and setting_sensitive(tokens[cursor+1].value)):
                     key = True
             cursor = max(cursor, pairs.get(cursor,cursor)) + 1
-        expr = literal_expression(tokens,fallback if fallback is not None else start,end,php)
+        rhs = fallback if fallback is not None else start
+        expr = None
+        if php and rhs < end and not tokens[rhs].quote and tokens[rhs].value.lower() in PHP_JOINS:
+            expr = php_join_expression(tokens, rhs, pairs)
+            if expr:
+                bound_php_joins.add(rhs)
+        if expr is None:
+            expr = literal_expression(tokens, rhs, end, path)
         if expr is None:
             continue
         name = lhs.lstrip("$")
@@ -380,8 +583,12 @@ def bindings(text, path, suspicious, assembled, hide):
         if (t.quote and t.start not in bound_templates and interpolating_literal(t, tokens[i-1] if i else None, path)
                 and INTERPOLATED.search(t.value)):
             candidates.append(Expression([t], True))
-        if has_concat and i >= 2 and not t.quote and t.value == "concat" and i+1 < n:
-            expr = concat_expression(tokens, i, pairs)
+        if i >= 2 and not t.quote and (has_concat and t.value == "concat" or csharp and t.value == "Concat"):
+            expr = concat_expression(tokens, i, pairs, static=csharp)
+            if expr:
+                candidates.append(expr)
+        if php and i not in bound_php_joins and not t.quote and t.value.lower() in PHP_JOINS:
+            expr = php_join_expression(tokens, i, pairs)
             if expr:
                 candidates.append(expr)
         if i and not t.quote and i+1 < n and (t.value == "+" or php and t.value == "."):
@@ -390,13 +597,13 @@ def bindings(text, path, suspicious, assembled, hide):
             end = i+2
             while end+1 < n and not tokens[end].quote and tokens[end].value == t.value:
                 end += 2
-            expr = literal_expression(tokens, i-1,end,php)
+            expr = literal_expression(tokens, i-1,end,path)
             if expr:
                 candidates.append(expr)
         if t.value == "[" and not t.quote and i in pairs:
             close = pairs[i]
             if close+2 < n and tokens[close+1].value == "." and tokens[close+2].value == "join":
-                expr = literal_expression(tokens,i,close+1,php)
+                expr = literal_expression(tokens,i,close+1,path)
                 if expr:
                     candidates.append(expr)
     for exprs in grouped.values():
@@ -411,7 +618,7 @@ def bindings(text, path, suspicious, assembled, hide):
                 return part
         return None
 
-    field_literals(significant, field_name, suspicious, assembled, separator_binding, hide,
+    field_literals(significant, object_owners, field_name, suspicious, assembled, separator_binding, hide,
                    max(32768, 20*len(text)), TOO_COMPLEX)
     work = 0
     inferred = []
@@ -442,7 +649,7 @@ def bindings(text, path, suspicious, assembled, hide):
         if pieces and has_string:
             # Keep exact spelling for known key shapes. Check the joined values
             # separately so separators cannot split the spelling evidence.
-            values = [piece for piece in pieces if piece and not is_separator(piece)]
+            values = bem_words(pieces) or [piece for piece in pieces if piece and not is_separator(piece)]
             if assembled(values) or (values != pieces and assembled(pieces, word_parts=values)):
                 inferred.append(expr)
     seen, expanded = set(), set()
