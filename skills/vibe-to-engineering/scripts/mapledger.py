@@ -3,6 +3,7 @@ import re
 from typing import NamedTuple, Optional
 
 from gitrun import Fail
+from plan_sections import PublicFormError
 
 SAFE_VERSION = re.compile(r"[A-Za-z0-9._-]+")
 APPROVAL_EVENT = re.compile(r"PLAN APPROVED v(\S+)\Z")
@@ -194,12 +195,17 @@ def check_presentation(project, lines, fingerprint, token, *, approved_line=None
             or (approved_line is not None and index >= approved_line)):
         raise Fail("The plan presentation changed. Show the current document and ask for approval again.")
     if fields[2] != "html-only":
+        recovery = "Put the original approved PDF back, or publish the next plan version for approval."
         try:
             with project_file(project, (STATE_DIR, PLAN_PDF)) as source:
                 actual = hashlib.sha256(source.read()).hexdigest()
         except OSError as error:
+            if approved_line is not None:
+                raise PublicFormError("The approved PDF is unavailable. " + recovery) from error
             raise Fail("The presented PDF is unavailable. Present the plan again.") from error
         if actual != fields[2]:
+            if approved_line is not None:
+                raise PublicFormError("The approved PDF changed. " + recovery)
             raise Fail("The presented PDF changed. Present the plan again.")
 
 

@@ -1,5 +1,13 @@
 # Skill validation evidence
 
+## 0.9.0-dev — Round B, 2026-12-04
+
+The candidate is the child of `6940634` titled `Join the folder assessment to build standard 1.22.0`. The bundled standard is pinned to `9c9f1079c66f8e417fffe7d2f987293aa256d128`.
+
+On the Round A base, the five new file-size instruction checks and both handover instruction checks failed. Replacing only the standard files and updating the provenance and test pins still passed the 13 original alignment tests and still failed all five new file-size cases. On the joined candidate the 309-method portable selection passed on macOS with Python 3.9.6, 3.12.14 and 3.15.2. The first joined build passed all 688 methods in the full macOS selection on CLT Python 3.9.6 with Chrome and the prepared reader matrix. Final wording review made the verdict link explicit and removed two size-only prompts from the criteria. The full selection includes the portable cases. The approved-PDF regression also exercised restoration of the original document and approval of a new plan version. Use the commands under [Tests](README.md#tests) to reproduce the portable and native selections.
+
+Separate disposable-copy exercises completed a two-phase migration with an accepted printer gap and stopped another after one phase. In each case the CSV check could run from a clean checkout. Only the original copy retained the check for the ticket command’s output. No physical printing was verified.
+
 ## 0.9.0-dev — Round A Fix 1, 2026-12-04
 
 The fix is the direct child of `fc19c6e` titled `Preserve approval when reprinting a migration plan`. Resolve its full commit ID with `git rev-parse --verify ':/^Preserve approval when reprinting a migration plan'`. The portable selection contains 300 methods across 32 required groups on Apple Python 3.9.6 and Homebrew Python 3.12.14 and 3.15.2. The full macOS selection contains 679 methods across 76 required groups on CLT Python 3.9.6. The selections overlap.

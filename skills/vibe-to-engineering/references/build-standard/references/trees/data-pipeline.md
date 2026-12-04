@@ -57,7 +57,7 @@ not duplicate or corrupt (§43).
 
 ```
   tests/regression/       earned by: the first defect that came back
-  tests/performance/      earned by: the first stated throughput or window requirement (§45)
+  tests/performance/      earned by: the first agreed speed target that needs a repeatable check (§45)
   docs/adr/               earned by: the ordering and idempotence model (§36) — event time
                           versus processing time, deduplication keys, replay semantics (§12, §41)
   data/migrations/        earned by: the first change to a shape that downstream consumers

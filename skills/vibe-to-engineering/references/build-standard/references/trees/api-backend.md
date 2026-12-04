@@ -27,7 +27,8 @@ myservice/
     api/middleware/       earned by: the first step that runs on every request
     config/               earned by: the first setting the server has — read configuration
                           in one place (§49, §69)
-    logging/              earned by: the first error worth keeping — never a secret,
+    logging/              earned by: the first error worth keeping, such as a save that
+                          could fail for a real user. Never a secret,
                           never personal data (§27)
   docs/architecture/boundaries.md   earned by: past the kit
   .env.example            earned by: the first setting read from the environment — names
@@ -35,6 +36,9 @@ myservice/
   the runtime version file   earned by: the first build or dependency
   the appropriate lockfile(s)   earned by: managed dependencies for this runtime
 ```
+
+When unsure, start the log. A missing log cannot be written afterwards.
+A one-file tool with no realistic failure needs no log.
 
 ## Stage 3 — the product gets rules and storage
 

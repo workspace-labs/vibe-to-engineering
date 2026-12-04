@@ -61,6 +61,45 @@ class ReviewProtocol(unittest.TestCase):
         self.assertIn("every final report", section)
         self.assertIn("builder self-check", (ROOT / "README.md").read_text(encoding="utf-8").lower())
 
+    def handover_from(self, section):
+        link = "references/migration-plan.md#hand-the-work-back"
+        self.assertIn(link, section, "this outcome must lead to the handover")
+        guide = (SKILL.parent / link.split("#")[0]).read_text(encoding="utf-8")
+        self.assertIn("### Hand the work back", guide)
+        handover = guide.split("### Hand the work back", 1)[1].split("\n## ", 1)[0]
+        for requirement in ("every original finding ID", "including minor ones", "what is resolved",
+                            "what remains", "which work the remainder affects", "original request",
+                            "command", "setup or local fixture", "last result", "fresh checkout",
+                            ".vibe-to-engineering/checks/", "keep those checks with the project's tests",
+                            "wait for the owner's choice", "applies only to that copy"):
+            self.assertIn(requirement, handover)
+        return dict(re.findall(r"(?m)^\| ([^|]+?) \| ([^|]+?) \|$", handover))
+
+    def test_handover_after_completion_with_an_accepted_gap(self):
+        skill = SKILL.read_text(encoding="utf-8")
+        completed = skill.split("## 9. FINAL REVIEW", 1)[1].split("## Always", 1)[0]
+        self.assertIn("COMPLETE WITH ACCEPTED VERIFICATION GAPS", completed)
+        answers = self.handover_from(completed)
+        # A resolved owner for CSV formatting allows the format change. An accepted
+        # printer gap cannot also clear the separately requested printed output.
+        self.assertEqual(answers["The layout allows the work and the evidence settles each previous blocker"],
+                         "Can proceed")
+        self.assertEqual(answers["The evidence does not settle a blocker"],
+                         "Still unverified — name the missing check or evidence")
+
+    def test_handover_at_owner_stop_partway_or_before_the_first_checkpoint(self):
+        skill = SKILL.read_text(encoding="utf-8")
+        stopped = skill.split("### Stop, restore, correct, retry", 1)[1].split("## Status lines", 1)[0]
+        self.assertIn("MIGRATION STOPPED", stopped)
+        answers = self.handover_from(stopped)
+        # The formatting move is complete; the stopped second phase still has
+        # two owners of the numbering rule. The two requests get different answers.
+        self.assertEqual(answers["The layout allows the work and the evidence settles each previous blocker"],
+                         "Can proceed")
+        self.assertEqual(answers["A finding still prevents safe work"], "Still blocked — give its ID")
+        self.assertIn("none taken yet", stopped)
+        self.assertIn("if a ledger already exists", stopped)
+
     def test_documented_node_checks_identify_wrapper_and_live_reader_separately(self):
         import test_evidence_node
         import test_literal_matrix

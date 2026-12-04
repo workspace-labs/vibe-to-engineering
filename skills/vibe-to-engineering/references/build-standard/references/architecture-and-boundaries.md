@@ -62,22 +62,35 @@ Do not split a cohesive file merely to satisfy an arbitrary line-count target.
 
 ### File-size alarms
 
-Apply the table when a change adds a responsibility, materially grows the file, or exposes coupling that affects the work. For an isolated fix within the existing responsibility, check the affected behavior without making a line-range inventory. Stricter project or owner limits still apply (§61).
+Apply the table when a change adds a responsibility, materially grows the file, or exposes coupling that affects the work. Forty lines that add a second job are material. Forty lines of comments or more cases of the same job are not. For an isolated fix within the existing responsibility, check the affected behavior without making a line-range inventory.
+
+Use the size after the change. Check a new file once, when finished and before delivery. Cover hand-written code, tests and stylesheets. Exclude generated files, lockfiles, pure data files and documents such as Markdown and logs. Use the project's accepted counting rule. Otherwise count every physical line, including blanks and comments. Generated code or data inside a hand-written file counts too.
 
 These numbers only start a review of responsibilities; no number decides anything alone.
 
 | Size | What it means | What to do |
 |---|---|---|
 | About 300 lines | Soft target | Nothing. |
-| 400 to 500 lines | Review | List the file's responsibilities with line ranges, then check the warning signs above. When the review is due, include a longer file that has not had it (for example, one first met at 650 lines). |
-| Over 1,000 lines | Written reason | After the same review, the file stays whole only with a written reason: generated code, a pure data table, or proven cohesion. Otherwise split it by responsibility. |
+| 400 to 500 lines | Review | List the file's responsibilities with line ranges, then check the warning signs above. When the review is due, include a longer file that has not had it. |
+| Over 1,000 lines | Written reason | To keep the file whole, write why: generated code, a pure data table, or proven cohesion. Split only where separate jobs need a boundary. |
+
+An earlier review stands until a change adds a responsibility or exposes coupling that affects the work. Growth within the same job leaves that review valid. The first time the file passes 1,000, write the reason for keeping it whole even if the earlier review still stands.
+
+A review that finds one responsibility ends there: the file stays whole. Through exactly 1,000 lines, no record is needed. At 1,001 or more, put the reason in a short comment at the top of the file. If it cannot take a comment, use the existing plan, debt register or handoff. Never create a document just for this.
+
+After any split, run the program through its original entry point or public import and run the existing tests before calling it done. Take restructuring beyond the task through the Human Gate.
+
+Choose the number of files from the jobs you found. A target count from a rule or the owner does not decide the split. If a requested count or size does not fit those jobs, stop before editing. Tell the owner what they asked for, show each job with its line range, and recommend how to group the jobs. Wait for the owner's decision.
 
 - **Functions and hooks:** review any that pass about 40 to 50 lines.
 - **No minimum file size.** A small file is fine if it has one job.
-- A review that finds one responsibility ends there: the file stays whole. Over 1,000 lines, write that finding down; it is the written reason.
-- "Over" means more than: a file of exactly 1,000 lines needs no written reason, one of 1,001 does.
+- Stricter project or owner limits still apply (§61). An accepted rule that replaces these alarms takes precedence. A higher ceiling alone leaves the alarms in place.
 
-The numbers come from widely used defaults: ESLint `max-lines` 300; SwiftLint 400 warning and 1,000 error; Sonar and Pylint 1,000; the Google TypeScript guide, about 40 lines per function.
+The 400 to 500 review and the reason over 1,000 are this standard's choices. They draw on ESLint `max-lines` (300 when enabled), SwiftLint (400 warning and 1,000 error by default), Pylint (1,000 per module by default) and Sonar (when active, 1,000 for JavaScript/TypeScript and 750 for Java). Google's TypeScript guide advises considering a split at about 40 lines per function.
+
+MITRE notes that file size depends on the product and that “CISQ recommends a default threshold value of 1000.” The Racket style guide calls 10,000 lines too large for a module, 1,000 “tolerable” and 500 “the right size.” [CWE-1080](https://cwe.mitre.org/data/definitions/1080.html) · [Racket style guide §3.2](https://docs.racket-lang.org/style/Units_of_Code.html)
+
+Longer code can also make an AI task harder. Li et al. (2025) found that code-understanding performance “drops dramatically when the long code length is greater than 32K”. Raju et al. (2026) found that successful bug-fixing runs “typically remain under 20k-30k tokens”. Both measure tokens across a task. Neither measured lines in one file or established a file-size limit. [LongCodeU](https://arxiv.org/html/2503.04359) · [The Limits of Long-Context Reasoning in Automated Bug Fixing](https://arxiv.org/html/2602.16069v2)
 
 ## §8 Domain logic must have a home
 
@@ -159,8 +172,11 @@ Prefer code whose structure explains itself. Comments explain why, invariants, n
 ## §105 Business rules and edge cases
 
 **Due at:** the first feature whose result depends on a rule about the product: who may do
-what, what something costs, what is allowed and when. A static page or a plain display of
-stored data earns none of this (§22).
+what, what something costs, what is allowed and when. This includes the first calculated
+number people rely on to decide or act, whether on a screen, in a report, in an export or
+in a message. Simply displaying a stored fact such as a customer name earns none of this,
+on a static page or elsewhere (§22). Counts shown only for information, such as the number
+of search results, need no calculation checks.
 
 A request describes the ordinary day. "Make a booking site" does not mention two people
 taking the same slot, a refund after a cancellation or an empty basket. Those cases are
@@ -179,9 +195,33 @@ part of the feature, and the person asking may not know to raise them.
   - **halfway:** the step fails after the previous one succeeded (§42, §67).
 - A case whose answer changes money, access, what data is kept or what a customer was
   promised is the owner's decision. Ask in plain words with a recommended answer (§84);
-  never invent a business rule silently. For the remaining cases choose the safest
+  never invent a business rule silently. For cases that need no owner decision, choose the safest
   ordinary behaviour and write it beside the rule.
 - Each rule and each kept case has a test at the domain boundary, named in the rule's own
   words, runnable without the screen or the network where practical (§8, §15, §74).
 - A rule lives in one place (§8). The screen, the API and the job call it; none repeats it.
 - When a rule changes, its sentence, its code and its test change in the same change (§19).
+
+### Calculated numbers
+
+- For a number covered above, such as a total, average, percentage or rate, write a short
+  definition where the project keeps product decisions. Name the data source and what the
+  calculation includes and excludes. Where they affect the result, give the period, its
+  start and end, the time zone, the unit, the rounding and what a percentage or rate is
+  divided by. If the choice changes what people understand or decide, ask the owner to
+  choose (§84) and record the choice.
+- Use one calculation everywhere the number appears. It can live in code, a query or a
+  reporting tool. Saved or cached results must come from that calculation. Give numbers
+  with different meanings different names.
+- Show a genuine zero as 0. If data is missing, a source fails or the data is incomplete,
+  show that state. Never present it as 0 or as a complete result. When there is nothing
+  to divide by, show the percentage or rate as unavailable unless its approved definition
+  says otherwise. When age could change a decision, show when the data was last updated
+  and flag it when it is out of date.
+- When combining tables, count each intended record once. Use its identity (§39) to spot
+  repeats. Keep distinct records even when their visible values match.
+- Work out the expected answer separately, for example by hand, using a few synthetic
+  records. Never take it from the calculation under test. Cover the included, excluded,
+  boundary, missing-data, zero and combined-table cases this number can reach. For the
+  same data and filters, check that every place showing it agrees apart from documented
+  rounding.

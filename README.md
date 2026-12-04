@@ -19,7 +19,7 @@ and uses synthetic secrets, the approval also covers the verified recovery basel
 On entry and resume, `check-approval` verifies the current plan against the active approval before backup or execution. Runner enrollment requires a separate human decision. Every later phase has its own approval.
 
 The 0.9.0-dev candidate keeps diagnosis, target design and final review aligned with engineering standard
-**1.18.0**, including its layout map and ten project-type trees. File-size alarms live only in §7 of
+**1.22.0**, including its layout map and ten project-type trees. File-size alarms live only in §7 of
 that standard; this skill keeps no number of its own. The versioned references are
 bundled for offline use; plans record the source commit and the selected project tree.
 See [standard alignment](skills/vibe-to-engineering/references/standard-alignment.md).
@@ -36,7 +36,7 @@ a disposable project with synthetic secrets. See the [validation results](TEST-E
 - **Can say no.** Every finding cites evidence someone else can re-check. A project whose structure already fits gets `NO MIGRATION REQUIRED`, and nothing is written. It never imposes one folder tree on every project, and it treats more folders or more abstraction as a cost, not as engineering.
 - **Keeps confidential names out of the inventory and PDFs.** Before inspection, the owner can designate names in a private map kept outside the project. The plan and Migration Map reuse the inventory’s neutral labels and keep their links to measured source lines.
 - **Plans before it touches anything.** A justified migration gets current and target trees, a before → after file inventory, phased steps and an `Engineering-Migration-Plan.pdf`. The PDF shows CURRENT → MIGRATION → TARGET on one page, measured and estimated file and line totals, per-file line counts and source evidence for every new file. Then it stops at `AWAITING HUMAN APPROVAL`.
-- **Flags long files without judging them.** In the before → after table, every proposed file estimated at over 400 lines is marked a review candidate with its jobs listed. The number is the standard's review alarm. File size alone is not a finding, and a file with one job stays whole.
+- **Shows when a file needs a closer look.** The plan counts lines in manuals as well as code. Where the standard calls for a review, it shows which jobs the file does and where each one belongs. A file with one job can stay whole.
 - **Warns when the proof is thin.** A check result that is old, or that never exercises what the plan changes the way it is really used (storage checked with a page reload but never with a full restart), gets a `VERIFICATION WARNING`. It is never reported as a pass, and the human decides whether to add the check or accept the gap. An accepted gap stays in every report and the migration ends as `COMPLETE WITH ACCEPTED VERIFICATION GAPS`, never as ALL GREEN.
 - **Shows the whole proposed change.** A read-only inventory and one change list generate the trees, line counts for each file and folder, project totals and largest-file candidates. A size estimate can be a range. Existing documentation, reports and proof files count under the same rules as source code.
 - **Measures the result.** After the outcome is recorded, a separate evidence page compares the stored baseline and verified final checkpoint. It shows file and line counts by folder alongside the exact outcome and its exceptions.
@@ -50,7 +50,9 @@ It never adds features, fixes bugs or changes dependencies, commits nothing unle
 
 ## Development status
 
-Round A Fix 1, 2026-12-04. The commit `Preserve approval when reprinting a migration plan`, directly after `fc19c6e`, has **300 portable tests** and **679 full macOS tests**. The added macOS test prints an approved plan again and checks that its original PDF, approval and Migration Map still work. Claude’s re-review is pending. [Revisions, checks and earlier results](TEST-EVIDENCE.md)
+Round B joins the folder assessment to build standard 1.22.0. When the assessment or migration ends, the owner can see which requested work can go ahead and which checks a new maintainer can repeat. [Round B evidence](TEST-EVIDENCE.md)
+
+Round A Fix 1, 2026-12-04. The commit `Preserve approval when reprinting a migration plan`, directly after `fc19c6e`, has **300 portable tests** and **679 full macOS tests**. The added macOS test prints an approved plan again and checks that its original PDF, approval and Migration Map still work. Round A Fix 1 was approved. [Revisions, checks and earlier results](TEST-EVIDENCE.md)
 
 Earlier Round A results on 2026-12-04 were 300 portable and 678 full macOS tests at `fc19c6e`. The sample plan had 11 pages.
 
@@ -243,6 +245,8 @@ skills/vibe-to-engineering/
 ├── SKILL.md                         the protocol, its gates and status lines
 ├── agents/openai.yaml               display name and default prompt for Codex
 ├── references/
+│   ├── standard-alignment.md        apply the pinned standard to a migration
+│   ├── build-standard/              standard.md, guides, project trees, source.json and licence
 │   ├── engineering-standard.md      how a project's structure is judged
 │   ├── migration-plan.md            target design, phases, verification, the plan document
 │   ├── recovery.md                  the recovery contract, store format and platforms
@@ -253,25 +257,40 @@ skills/vibe-to-engineering/
 ├── scripts/
 │   ├── platformgate.py              macOS execution boundary, before file access or writes
 │   ├── checkpoint.py                the recovery tool (the command)
+│   ├── final_checkpoint.py          ties final evidence to a verified checkpoint
+│   ├── store_transaction.py         publishes checkpoint stores and detects interrupted exchanges
 │   ├── gitrun.py                    runs git safely; the platform helpers
 │   ├── nested.py                    nested repositories
 │   ├── watched.py                   ignored files: watched, not saved
 │   ├── treeview.py                  the tree view
 │   ├── plan_trees.py                generates plan trees, file rows, allocations and project totals
+│   ├── plan_changes.py              applies planned changes to the projected inventory
+│   ├── plan_sections.py             recognizes the plan form and checks its cover
+│   ├── planstate.py                 publishes the plan and ledger, checks approval
+│   ├── private_names.py             maps owner-held names to public labels
 │   ├── plan_file_reader.py          verifies working-file identity during reads
 │   ├── plan_measure.py              identifies protected inputs and measures saved files
 │   ├── plan_lines.py                combines measured counts and estimated ranges by folder
 │   ├── migration_evidence.py        final checkpoint comparison → evidence page
+│   ├── migration_measure.py         measures the two stored checkpoint trees
 │   ├── evidence.py                  runs a check and keeps its output, secrets masked
+│   ├── evidencefile.py              protects evidence destinations during check execution
+│   ├── runner_registry.py           admits and records approved local check runners
+│   ├── trusted_tools.py             selects executables for inspection and printing
 │   ├── emission.py                  protects assembled output and retains recoverable result facts
 │   ├── childenv.py                  constructs the check's environment; the prohibited names
 │   ├── envliteral.py                the literal .env boundary (which .env files reach a check at all)
+│   ├── secretsources.py             identifies protected inputs before a check
 │   ├── secretformats.py             reads each kind of secret file for evidence.py
 │   ├── secretforms.py               every form a secret value may be printed in
 │   ├── nodekeys.py                  the keys Node's .env loaders read (provenance record; not wired)
+│   ├── mapledger.py                 reads recorded approval and phase progress for the map
+│   ├── mappair.py                   publishes and recovers the map HTML and PDF together
 │   ├── render_pdf.py                static HTML → PDF
 │   └── render_map.py                approved plan and ledger → Migration Map
-└── assets/plan-template.html        the plan's layout
+└── assets/
+    ├── plan-template.html           the plan’s layout
+    └── evidence-template.html       the final comparison and outcome
 tests/                               conformance, renderer and protocol tests
 ```
 

@@ -132,9 +132,12 @@ schedule, or the first work that must survive a restart.
   idempotency key (§67). Jobs have a timeout, bounded retries with backoff, and a place
   where a job that keeps failing lands and is seen by someone (a dead-letter queue or an
   alert).
-- Scheduled work runs **once** per schedule, not once per running copy: use the
-  platform's single scheduler, or a lock the copies share (§101). The schedule itself is
-  source, next to the job, not a setting only one person knows.
+- Each scheduled occurrence must produce its intended effect once, even if two copies
+  start it or a duplicate starts after the first finishes. Check the scheduler's actual
+  guarantees. If a repeated effect would matter and duplicate starts are possible, use
+  the same occurrence identity on every attempt and enforce it where the effect happens
+  (§67). For harmless repeats, the platform scheduler alone can suffice. Keep the
+  schedule in source next to the job.
 - A job's run is observable: when it ran, how long, whether it succeeded, with the request
   or job id in the logs and never a secret (§67). A job that silently stops running is the
   most common quiet outage.
@@ -231,7 +234,7 @@ product sends to another system.
 - Outgoing webhooks are signed so receivers can verify them, retried with backoff and
   limits, and their payloads documented in `docs/api/` like any contract (§66).
 - Each outside system sits behind one boundary (`infrastructure/external-services/`,
-  §11) with a timeout (§67); its sandbox credentials are separate from live ones (§69).
+  §38) with a timeout (§67); its sandbox credentials are separate from live ones (§69).
   Never call a live third party from tests (§88).
 
 ## §99 Search

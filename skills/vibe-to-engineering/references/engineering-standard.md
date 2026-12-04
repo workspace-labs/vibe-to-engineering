@@ -2,7 +2,7 @@
 
 How vibe-to-engineering judges an existing project's structure. Use it in DIAGNOSE, to check your own target design, and again in the FINAL REVIEW.
 
-Read [standard-alignment.md](standard-alignment.md) first. Engineering standard 1.18.0 supplies
+Read [standard-alignment.md](standard-alignment.md) first. Engineering standard 1.22.0 supplies
 the shared placement, ownership and dependency rules, its layout map and project-type trees.
 The C1–C16 criteria below are migration evidence lenses, not a competing layout standard.
 Apply the same pinned source at diagnosis, target design and final review. A due-at trigger
@@ -36,7 +36,7 @@ Record these before judging anything; read every criterion in their light.
 - **Runtime and deployment:** how many runtimes or deployable units there are (browser, server, worker, a desktop app's main and renderer processes) and how it is shipped.
 - **Size:** source files, lines, the largest files, the number of distinct features or responsibilities, contributors and change frequency (from history, if there is any).
 
-Size orientation — the numbers orient, the responsibilities decide:
+Small, medium and large describe the whole project and help choose its layout. The standard sizes the requested change separately as tiny, substantial or architectural. Even a small project can face an architectural change.
 
 | Size | Typical shape | Right structure |
 |---|---|---|
@@ -51,9 +51,9 @@ Each criterion gives what good looks like, the evidence of a problem, what is no
 ### C1 Separation of concerns
 
 - **Good:** each file or module does one kind of work — presentation, domain rules, data access, integration with outside systems, configuration, or wiring.
-- **Problem evidence:** one file mixing three or more kinds of work (for example rendering, SQL or HTTP calls, business rules and configuration constants), shown with line ranges.
+- **Problem evidence:** show the line ranges and the change or check made harder by mixing jobs. Two unrelated jobs can already cause harm. A file that mixes three or more kinds of work, such as rendering, queries and pricing, is one example.
 - **Not a problem:** a small script where one file is simplest; framework units designed to combine concerns (single-file components; a route module the framework expects to hold its data loading and its view).
-- **Check:** for the largest and most-imported files, list the kinds of work each one does, with line ranges.
+- **Check:** where a change or check is harder because jobs appear mixed, trace those jobs to their line ranges.
 
 ### C2 Responsibility and feature ownership
 
@@ -132,8 +132,8 @@ Each criterion gives what good looks like, the evidence of a problem, what is no
 - **Good:** no "god" file that everything depends on and every change touches.
 - **Problem evidence:** a file that is large for this project AND holds several unrelated responsibilities, usually with many importers or frequent changes — give its line count, its responsibilities with line ranges, how many files import it and, with history, how many commits touched it.
 - **Not a problem:** a long but cohesive file (a data table, generated code, one complex algorithm). Size alone is never a finding.
-- **Size alarms:** this skill keeps no file-size number of its own. The file-size alarms in §7 of the [bundled standard](build-standard/references/architecture-and-boundaries.md) choose which files to review; crossing one starts the review and is never the finding.
-- **Check:** list the largest files; for each, count its responsibilities and its importers.
+- **Size alarms:** this skill keeps no file-size number of its own. Apply §7 of the [bundled standard](build-standard/references/architecture-and-boundaries.md) to the kind of file, its jobs and what the change does to them.
+- **Check:** keep the largest files visible in the inventory. When §7 calls for a review, trace the jobs and their callers and show the ranges behind any finding.
 
 ### C13 Structural consistency
 

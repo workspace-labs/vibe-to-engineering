@@ -38,8 +38,9 @@ baseline checks, checkpoint creation or runner enrollment happen at the planning
 
 **Shared engineering standard.** Use [standard alignment](references/standard-alignment.md) in
 DIAGNOSE, DESIGN TARGET ARCHITECTURE and FINAL REVIEW. This package bundles engineering standard
-**1.18.0**, its layout map and all ten project-type trees, pinned for offline use. The standard
-defines placement and boundaries; this skill governs migration scope, checks and approvals.
+**1.22.0**, its layout map and all ten project-type trees, pinned for offline use. The standard
+defines where work belongs, which parts may depend on each other and when a new part is due.
+Here its offer of a vibe assessment is already answered. Continue with this assessment.
 
 ## Start here, every time
 
@@ -124,16 +125,18 @@ Four separate transitions. Each is the human's decision, and none happens as par
 
 | Transition | What happens | What the human's word authorizes |
 |---|---|---|
-| **STOP** | The migration ends where it is. Nothing is restored, undone or changed: at a failure gate the failed state stays in place (it is saved under the unique failed-state label recorded in the ledger). Report `MIGRATION STOPPED` and record the stop in the ledger. | Stopping only. Restoring a checkpoint later is a separate RESTORE. |
+| **STOP** | The migration ends where it is. Nothing is restored, undone or changed: at a failure gate the failed state stays in place (it is saved under the unique failed-state label recorded in the ledger). Report `MIGRATION STOPPED` and record the stop if a ledger already exists. | Stopping only. Restoring a checkpoint later is a separate RESTORE. |
 | **RESTORE `<label>`** | `checkpoint.py restore <label> --apply`, then its verification (section 8), then the `RESTORED <label>` report and a stop. | That restore and its verification — nothing after them. |
 | **CORRECT** | The correction the failure report proposed, inside the failed phase, then the whole phase verification again (checks and architecture check). If everything passes, the phase finishes with `PHASE n COMPLETE`; if not, it is a new break. A correction that changes the target, later phases or anything outside this phase is a plan change: revise the plan first. | That correction and the re-verification of that phase. |
 | **RETRY MIGRATION** | The migration moves on after a RESTORE or a CORRECT: phase n again from its first step (after a restore, from the restored checkpoint), or the next phase after a corrected one. | Only its own explicit approval ("retry phase 2", "go ahead with phase 3"). An approval to restore or to correct never includes it. |
 
 ```
 MIGRATION STOPPED
-Project: unchanged — <where it stands: after phase n, or the failed state saved under its recorded label>
-Last verified checkpoint: <label> (restoring it needs its own approval)
+Project: unchanged by this stop — <before any moves, after phase n, or at the failed state saved under its label>
+Last verified checkpoint: <label, or none taken yet> (restoring it needs its own approval)
 ```
+
+At every owner stop, [hand the work back](references/migration-plan.md#hand-the-work-back) using the evidence already available. Before a plan exists, report in chat.
 
 If you find an old `Engineering-Migration-Plan.html.important-files.json`, it listed files for an earlier code review. Only the owner decides whether to remove it.
 
@@ -188,9 +191,9 @@ work is reported separately, never silently added to the migration.
 
 Apply the Diagnosis row. A framework convention, generated or vendored code, a small project being simple or a documented decision alone does not establish a finding. If a documented decision causes evidenced harm, show it and wait for the owner.
 
-Apply the verdict rule in the standard:
+Apply [vibe's four-part verdict](references/engineering-standard.md#4-severity-and-the-verdict-rule).
 
-- **No migration justified:** report `NO MIGRATION REQUIRED`, explain in plain language why the current structure fits this project (with its evidence), list every finding judged Minor with its one-line reason as optional notes, and say that the human may still ask for a migration: the verdict is evidence for their decision, not a refusal. Include this sentence in the report: “vibe prepares your folders. It does not check your code for mistakes or security problems.” Follow the Verdict row.
+- **No migration justified:** report `NO MIGRATION REQUIRED`, explain in plain language why the current structure fits this project (with its evidence), list every finding judged Minor with its one-line reason as optional notes, and say that the human may still ask for a migration: the verdict is evidence for their decision, not a refusal. Include this sentence in the report: “vibe prepares your folders. It does not check your code for mistakes or security problems.” If work was paused for this assessment, say whether the layout allows it now and why. Follow the Verdict row.
 - **Migration justified:** continue straight to design. Nothing in the project changes until the plan is approved.
 
 ## 3. DESIGN TARGET ARCHITECTURE (read-only)
@@ -208,7 +211,7 @@ project-type tree as DIAGNOSE. Design the target for this project only:
 - for every abstraction you propose, however small, record its case as a row in Key decisions: the finding ID, the C16 reason it meets, the concrete evidence, and why the simpler alternative falls short;
 - prefer moving and splitting existing code over rewriting it.
 
-Produce the CURRENT TREE, the TARGET TREE and the reason for each major decision, including the simpler alternative you rejected. Then account for every file: one before → after row per file of the project — what happens to it, what it holds today and afterwards — including every file the migration never touches, and who owns each job (database access, settings, routes, UI, tests…) before and after. Together the rows must cover every file `checkpoint.py tree --current` counts (a folder row counts its files). Mark every proposed file estimated at over 400 lines as a review candidate and list its jobs (`references/migration-plan.md`, section 4); the number is the review alarm in §7 of the bundled standard, and file size alone is not a finding.
+Produce the CURRENT TREE, the TARGET TREE and the reason for each major decision, including the simpler alternative you rejected. Then account for every file: one before → after row per file of the project — what happens to it, what it holds today and afterwards — including every file the migration never touches, and who owns each job (database access, settings, routes, UI, tests…) before and after. Together the rows must cover every file `checkpoint.py tree --current` counts (a folder row counts its files). Measure every file that can be counted. Use bundled §7 to decide which files need a review of their jobs, as described in `references/migration-plan.md`, section 4.
 
 Use the generated first-page totals, file rows and folder table. They show measured lines before and estimated lines after. For every new file, show its source file and exact line ranges
 from the current file, finding ID, and why the file exists. Mark the evidence `exact` when the ranges
@@ -236,7 +239,7 @@ Keep the `Presentation receipt` printed by the renderer with the copy you showed
 source commit, selected tree guides and project-specific overrides too. They are part of the approved
 plan; changing the standard or target later needs a plan revision, not an automatic upgrade.
 
-Report where the project is now, the problem, the proposed folders and the work in each phase. Give the path to the PDF, or to the HTML when no browser was available. Open the approval request with “Approving this version lets me make your map.” For a project the human explicitly confirms is disposable and uses synthetic secrets, approval also covers the verified backup and Phase 1. End with:
+Report where the project is now, the problem, the proposed folders and the work in each phase. If work was paused, name it and say whether it can proceed on the project as it stands today. Give the path to the PDF, or to the HTML when no browser was available. Open the approval request with “Approving this version lets me make your map.” For a project the human explicitly confirms is disposable and uses synthetic secrets, approval also covers the verified backup and Phase 1. End with:
 
 ```
 AWAITING HUMAN APPROVAL
@@ -391,7 +394,7 @@ After the human approves it, use [Running a check batch](#running-a-check-batch)
 3. Verify: responsibility boundaries and dependency direction as designed; no dependency added or removed unless planned (compare the manifests and lockfiles with `00-baseline`); the build; the tests (none fewer than at the baseline, no new failures); the smoke run behaves as at the baseline; every ignored file and nested repository of `00-baseline` still there and unchanged, apart from files the checks rewrite (`checkpoint.py diff 00-baseline` reports none `gone` or `changed`); no migration remnants (unintended live references to old paths, temporary shims not meant to stay, empty folders, backup or scratch files, migration notes left in code); documentation that describes the structure matches it — above all the record the documentation phase wrote: every folder and file it names exists and holds what it says, and a mismatch is a finding. If the human declined the record, say that the project holds none.
 4. Review the final folder structure: reload [standard alignment](references/standard-alignment.md)
    and `references/engineering-standard.md`, using the approved plan's standard version, tree and
-   overrides. Check the same applicable placement and boundary rules used to design the target.
+   overrides. Check the same applicable placement and boundary rules used to design the target. Confirm each file-size review decision against the finished files and their actual jobs.
    A Material structural finding that the migration left or introduced blocks completion. Report
    unrelated unmet standard duties separately; do not expand the approved migration to implement them.
 5. Blocking findings: report them and propose a corrective phase as a plan revision — new version, new PDF, new fingerprint (`references/migration-plan.md`, section 6) — and end with `AWAITING HUMAN APPROVAL`.
@@ -429,6 +432,8 @@ Not verified (accepted by the owner): <behavior> — <the check that would close
 Never leave out either kind of line. An accepted gap is never ALL GREEN, however many checks pass.
 
 Follow the outcome with the before and after trees (every file, as `tree` prints them), the plan's two tables — every file before → after, and who owns each job — as they actually came out, so the human can compare them with the approved plan line by line, the checks compared with the baseline, and the checkpoint list. Tell the human where the project's own record of its structure is (or that they declined one), that `.vibe-to-engineering/` holds the plan, ledger, evidence and checkpoints, and that keeping or deleting it is their decision — the record in the project stays either way. Wherever you report a checkpoint or fingerprint comparison as evidence that data is safe, add the limit sentence: the comparison covers local file states and does not prove the absence of reads, remote writes or temporary changes. No commits were made unless they asked for them.
+
+For every completion, [hand the work back](references/migration-plan.md#hand-the-work-back).
 
 In the final outcome entry, record `Baseline checkpoint: <actual label>` and `Final checkpoint: <actual label>` on separate lines, keeping the run prefix and all exception details. Then run `/usr/bin/python3 -IB <skill>/scripts/migration_evidence.py --project <project>` with the same private name map if supplied. The evidence page compares the stored baseline and verified final checkpoint. Its on-disk check requires the final checkpoint’s file identities and metadata to match, so even a timestamp-only change can prevent publication. Older baselines work; final checkpoints made before this evidence mechanism lack that proof. On a print failure, share the evidence HTML and the reported `Evidence page: NOT CREATED — <reason>`. Keep the recorded outcome and approved plan intact.
 

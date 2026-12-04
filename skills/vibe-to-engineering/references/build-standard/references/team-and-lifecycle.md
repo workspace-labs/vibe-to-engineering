@@ -179,6 +179,8 @@ without seeming to know the risk; or the owner or project asks for explanations.
   database/migrations, tests and docs live; include only parts that exist.
 - The first setting earns a **Settings** section. List each setting's name, purpose and
   where its value comes from. Point to the configuration sources the code actually uses.
+  Compare the settings read by the code with the README Settings section and the examples
+  for the actual configuration sources.
 - The first deployment: explain how to build and deploy, and where the project runs.
 - The first stored data: explain where the data and its backups live (§43).
 - Point to `CHANGELOG.md` for what changed and `docs/adr/` for why important decisions were

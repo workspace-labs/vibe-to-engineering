@@ -22,7 +22,7 @@ mylib/
 ```
   src/
     index.*               still the only public door — internals are NOT exported casually
-    <module>/             earned by: the first internal responsibility too big for one file
+    <module>/             earned by: a separate internal job, such as parsing input
   docs/architecture/boundaries.md   earned by: past the kit — what is public, what is private
   the runtime version file          earned by: the first build or dependency
 ```

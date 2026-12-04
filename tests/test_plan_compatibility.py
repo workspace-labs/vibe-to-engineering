@@ -308,10 +308,25 @@ class LegacyState(ScriptPath, MapFixture, unittest.TestCase):
         final = print_once()
         approve(final)
         planstate.run(self.project, "check-approval")
+        ledger_before = self.ledger.read_bytes()
+        guidance = "Put the original approved PDF back, or publish the next plan version"
         target.write_bytes(b"%PDF-after-approval")
-        with self.assertRaisesRegex(planstate.Fail, "PDF changed"):
+        with self.assertRaisesRegex(planstate.PublicFormError, guidance):
             planstate.run(self.project, "check-approval")
+        target.unlink()
+        names = self.base / "private.json"
+        names.write_text('{"Example client": "private-client"}', encoding="utf-8")
+        for options in ([], ["--name-map", str(names)]):
+            with self.subTest(missing_approved_pdf=options):
+                output = io.StringIO()
+                with contextlib.redirect_stderr(output):
+                    code = render_pdf.main(["render_pdf.py", str(self.plan), str(target), *options])
+                self.assertEqual(code, 1)
+                self.assertIn(guidance, output.getvalue())
+                self.assertFalse(target.exists())
+                self.assertEqual(self.ledger.read_bytes(), ledger_before)
         target.write_bytes(original)
+        planstate.run(self.project, "check-approval")
         # The documented no-browser path records the HTML and ignores an older PDF.
         planstate.run(self.project, "plan", plan.replace(b"Plan version 1", b"Plan version 2"))
         html_only = print_once(fallback=True)

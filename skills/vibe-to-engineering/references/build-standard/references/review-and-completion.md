@@ -11,6 +11,7 @@ Where a project prescribes its own finding format, severity scale or delivery no
 - §31 Definition of done
 - §32 Engineering self-check
 - §60 Handoff quality
+- Audit and restructuring closure (§73)
 
 ## §29 Engineering findings
 
@@ -121,3 +122,21 @@ At the end of substantial work, leave enough evidence for another engineer or re
 - the exact next gate.
 
 Do not hide uncertainty.
+
+## Audit and restructuring closure (§73)
+
+When work that began from an engineering audit (§28), or any substantial or architectural restructuring (§33–§35) — whatever it is called, however it began and however many slices it has — finishes or is stopped, including by the owner partway, reconcile it against the ORIGINAL audit, or the problems the restructuring set out to fix, not only the approved slices, and record the result where the project keeps its plan or debt register (§59):
+
+    ENGINEERING CLOSURE
+    Approved scope:      <slices> — complete / not complete
+    Original findings:   <n> resolved · <n> partly resolved · <n> deferred · <n> accepted as debt · <n> rejected · <n> still open
+    Target architecture: approved / partly decided / not decided
+    Remaining debt:      each item that blocks or affects planned work — why it remains, impact, the
+                         work it blocks, what reopens it (§57); the rest counted, with a pointer to the register
+    Status:              STOPPED — APPROVED SCOPE INCOMPLETE — <what is unfinished>, or
+                         APPROVED SCOPE COMPLETE — <what is not complete>, or a broad status (below)
+
+- `APPROVED SCOPE COMPLETE` is allowed only when the approved scope's own completion criteria are met. When they are not — for example when the owner stops the work partway through what was approved — the status is `STOPPED — APPROVED SCOPE INCOMPLETE`, naming what is unfinished.
+- A status that names the work's goal — foundation, restructuring, reorganization or engineering "complete" or "healthy" — or says "no findings remain" is allowed only when nothing is partly resolved, deferred, accepted as debt or still open and the target architecture is approved. Narrowing or renaming the phase to match the approved slices does not change this.
+- A count of findings names its set: "no open findings in the approved slices" is not "no open findings in the audit".
+- Rejected means the finding itself was wrong or does not apply, with the reason. A real problem the owner accepts permanently is accepted as debt: it stays in the remaining debt and is never presented as solved (§57), and declining a proposed fix never rejects the problem it was meant to fix. Every later copy of the closure — handoff, plan, README, changelog or notes — carries the same status.

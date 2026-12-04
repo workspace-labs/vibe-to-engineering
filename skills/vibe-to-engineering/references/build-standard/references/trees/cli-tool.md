@@ -17,7 +17,10 @@ mytool/
   tests/
 ```
 
-## Stage 2 — more than one command
+## Stage 2 — a second source file
+
+A command split from its help text can keep both files directly under `src/`. Check the
+split by running the same command through its normal entry point.
 
 ```
   src/
@@ -27,7 +30,7 @@ mytool/
   AGENTS.md               earned by: past the kit — how to run, test, build and ship
 ```
 
-## Stage 3 — a command stops being one file
+## Stage 3 — the command earns a separate responsibility
 
 ```
   src/

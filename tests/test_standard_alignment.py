@@ -14,8 +14,8 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "vibe-to-engineering"
 BUNDLE = SKILL / "references" / "build-standard"
-COMMIT = "cc4e4f1259a439cb94faff651a26454e4ad5f9f9"
-VERSION = "1.18.0"
+COMMIT = "9c9f1079c66f8e417fffe7d2f987293aa256d128"
+VERSION = "1.22.0"
 REPOSITORY = "https://github.com/workspace-labs/software-engineering-build-standard"
 UPSTREAM_SKILL = "skills/software-engineering-build-standard/"
 GUIDES = {
@@ -38,12 +38,12 @@ LOCKS = {
     "plan: old or partial proof": "6ef949872b4584e7db1911c6e69339503f4bc6d526615924763a0122b3c80481",
     "skill: restored report": "a7a824eb64b07d0f5087511e4f3addea4f4b07779bd91fbf09caf7f7081a5cd7",
     "skill: baseline failure of a covering check": "4dcf4808c5b2b6cecddc68820f13e2bdeb5275e8b1ff9afc44ee09d47faeeaea",
-    "form: every-file rows": "f6669d7c4c53bdde537c3c4a7c21d8aee48744b80b5116c9c7ae19672e3744c3",
+    "form: every-file rows": "e591eee79c7c51b5394cd8dda3b39326f9c7eb170ec31e7adccf1255b60fbad4",
     "form: check rows": "31b603a9cbef514d2ea79073665925653d7869bf1ee47d72ec2e904c6a8e6ec6",
-    "plan: review candidates": "73b458fbf9e34fc452866f03b5c8e536fbf103e84b78815cf5230f128b53aba7",
+    "plan: review candidates": "4caa1728fea986a6f98dea6b58a0e46efc4b30cd6f8639e7b800016cf2d9eeb1",
     "skill: resume": "f760150f3577b8a500540c65d000ca0f149d5bc5f6db1df61c1f59b8f4d40c72",
     "skill: status lines": "84ebd5d68a2f82e7313c97f5b903f1a4dc4b41b6cb286218eacf70d6566ae93c",
-    "skill: before -> after rows": "36a689dfe88158620049072fff6e16168887d8842760be25b0ec5333d58463bf",
+    "skill: before -> after rows": "5afd04963bda994a4cd38c1d299a56e9c8341efc294eb24a22e1e69c291632ee",
     "skill: plan gate": "5fcbefffe4949532c41f3a472ddd993df3f318741175dc84779cc93556b02d16",
     "skill: baseline gate": "eab6ded76fd87ca94ea6d27dd9dc24ef6260901c1faeb36b997bdaa54a5da4f7",
     "skill: phase precondition": "ad8bd95e15afff0835fc56401d8ece38f8f2581b25e54947c3deca2c3a1d7ff3",
@@ -51,9 +51,9 @@ LOCKS = {
     "skill: failed report": "50fee596680331e9bed0d0e52fbc931d921046a1087df6b72cd6b605f5721ba2",
     "skill: final review": "0af62ff7e3ca3fc3d21ece589657f33ce8be7cf1b40661a2b232b61060c72690",
     "skill: evidence rule": "e085f5bfd7f0c8cb0dda53295ca914ee98497fa4cb58bc0a67662b333ead33a6",
-    "criteria: C12": "d9ebb49ae1525979e80fc9045b638801b6e9e8d447e28eb2bcd1ca79ff03c58f",
+    "criteria: C12": "a958460772f59f5eb89e2e6dd3d610a8d2f1e4b22f15588ff2211fdc7267baae",
     "criteria: C16": "e2e73d3b4c1983ff0b8e48bd75211af6d72f510849e6e080892c4bf97ac7a74a",
-    "router: file size": "1c09c42bb4ab293b9ff562645810a94d4ffe539fe1055804dd0fa28dab86c2da",
+    "router: file size": "ab76af3467d595bfd7d7f4dbd64df2211f4d5b76f96d8e9a0e366be2a3692fc0",
     "router: maintenance": "1b97c9ae23eed84a542733b179084cd2c025e6ee85343ebd0bb5fc242043667f",
 }
 
@@ -120,6 +120,19 @@ class StandardAlignment(unittest.TestCase):
         text = (BUNDLE / "standard.md").read_text(encoding="utf-8")
         versions = re.findall(r"(?m)^Standard version: (\d+\.\d+\.\d+)$", text)
         self.assertEqual(versions, [manifest["version"]])
+
+    def test_new_plan_guides_use_current_basis_and_preserve_earlier_approvals(self):
+        for path in (ROOT / "README.md", SKILL / "SKILL.md", SKILL / "references/engineering-standard.md",
+                     SKILL / "references/standard-alignment.md", ROOT / "tests/behavioral-cases.md"):
+            with self.subTest(path=path.name):
+                self.assertIn(VERSION, path.read_text(encoding="utf-8"))
+        router = (SKILL / "references/standard-alignment.md").read_text(encoding="utf-8")
+        self.assertIn(COMMIT, router)
+        self.assertIn("already approved under an older bundle keeps its recorded basis", router)
+        self.assertIn("stop and propose a revised plan", router)
+        skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("offer of a vibe assessment is already answered", skill)
+        self.assertIn("[vibe's four-part verdict](references/engineering-standard.md#4-severity-and-the-verdict-rule)", skill)
 
     def test_manifest_accounts_for_every_bundled_file_and_all_project_families(self):
         manifest = self.manifest()
@@ -257,59 +270,74 @@ class StandardAlignment(unittest.TestCase):
                                  "governed wording changed: review it, then update LOCKS")
         self.assertEqual(set(LOCKS), set(self.governed_blocks()))
 
-    def test_file_size_numbers_live_only_in_the_bundled_standard(self):
-        alarms = set(self.bundled_alarms())
-        cited, lines_with_numbers = set(), {}
-        for name, text in self.own_instructions().items():
-            for line in text.splitlines():
-                # Any spelling: 400, 1,000, 1000, 1 000, 1k — followed by "line(s)" or "LOC".
-                found = re.findall(r"(?i)(?<![\d,.])(\d{1,3}(?:[, ]\d{3})+|\d{3,}|\d+k)[ -]?(?:lines?|loc)\b", line)
-                for number in found:
-                    with self.subTest(file=name, number=number):
-                        self.assertIn(number, alarms, "a file-size number the standard does not define")
-                        # The plan form's comment sits under the section that states the rule.
-                        if not name.endswith(".html"):
-                            self.assertIn("§7", line, "a file-size number must point to §7")
-                        cited.add(number)
-                if found:
-                    lines_with_numbers[name] = lines_with_numbers.get(name, 0) + 1
-        self.assertEqual(cited, alarms, "the report rule uses the standard's two alarms")
-        # One sentence each, all inside governed passages: no second, independent size rule.
-        self.assertEqual(lines_with_numbers, {"SKILL.md": 1, "references/migration-plan.md": 1,
-                                              "assets/plan-template.html": 1})
-        criteria = self.own_instructions()["references/engineering-standard.md"]
-        self.assertIn("this skill keeps no file-size number of its own", criteria)
-        self.assertIn("build-standard/references/architecture-and-boundaries.md", criteria)
+    def file_size_route(self):
+        text = self.own_instructions()["references/standard-alignment.md"]
+        return text.split("## File size has one home", 1)[1].split("\n## ", 1)[0]
 
-    def test_report_marks_review_candidates_and_size_alone_is_still_not_a_finding(self):
-        review, _ = self.bundled_alarms()
+    def test_file_size_numbers_live_only_in_the_bundled_standard(self):
+        self.assertEqual(self.bundled_alarms(), ("400", "1,000"))
+        for name, text in self.own_instructions().items():
+            with self.subTest(file=name):
+                self.assertNotRegex(text, r"(?i)(?<![\d,.])(?:\d{1,3}(?:[, ]\d{3})+|\d{3,}|\d+k)[ -]?(?:lines?|loc)\b")
+        self.assertIn("build-standard/references/architecture-and-boundaries.md#file-size-alarms",
+                      self.file_size_route())
+
+    def test_file_table_marks_only_reviews_due_under_section_seven(self):
         own = self.own_instructions()
+        self.assertIn("Use bundled §7 to decide which files need a review", own["SKILL.md"])
+        self.assertIn("Confirm each file-size review decision against the finished files", own["SKILL.md"])
         plan = own["references/migration-plan.md"]
-        rule = next(line for line in plan.splitlines() if "**Review candidates:**" in line)
-        self.assertIn("**Every file: before → after**", rule, "the mark belongs to the before → after table")
-        for words in ("estimated at over %s lines" % review, "`review candidate (~N lines)`",
-                      "list its jobs", "File size alone is not a finding",
-                      "every file the plan creates, moves, renames, edits, merges or splits",
-                      "a file moved intact and an edit that leaves the length unchanged included",
-                      '"over" means 401 or more', "over 1,000 lines (1,001 or more)",
-                      "carries the written reason §7 asks for", "or is split by responsibility",
-                      "a review candidate with one job stays whole"):
-            with self.subTest(words=words):
-                self.assertIn(words, rule)
-        self.assertIn("estimated at over %s lines as a review candidate and list its jobs" % review,
-                      own["SKILL.md"])
-        # In the form, the instruction sits in the every-file table and nowhere else.
+        rule = plan.split("**Review candidates:**", 1)[1].split("\n\n", 1)[0]
+        self.assertIn("Keep the measurements and estimates for every file", rule)
+        self.assertIn("standard-alignment.md#file-size-has-one-home", rule)
+        self.assertIn("Only where a review is due, mark the row `review candidate`", rule)
+        self.assertIn("Recheck the decision against the finished file", rule)
         form = own["assets/plan-template.html"]
         files = form.split('<section class="sheet" id="files">')[1].split("</section>")[0]
         self.assertEqual(form.count("review candidate"), 1)
-        self.assertIn('A proposed file estimated at over %s lines: begin Holds after with '
-                      '"review candidate (~N lines)" and list its jobs. -->\n'
-                      '      <tr><td class="path">{{FILE_PATH}}</td>' % review, files)
+        self.assertIn('When §7 calls for a review, begin Holds after with "review candidate"', files)
         self.assertNotRegex(form, r"(?i)\bsplit any\b|\bmust be split\b|\balways split\b")
         criteria = own["references/engineering-standard.md"]
+        self.assertIn("When §7 calls for a review, trace the jobs and their callers", criteria)
+        self.assertNotIn("for the largest and most-imported files, list the kinds of work", criteria)
         self.assertIn("Size alone is never a finding.", criteria)
         never = criteria.split("## 6. What is never a finding")[1].split("\n## ")[0]
         self.assertIn("- File size alone.", never)
+
+    # These scenarios check the published decisions an agent reads. They do not
+    # infer responsibilities from source files or claim that an agent followed them.
+    def test_800_line_manual_is_counted_and_exempt(self):
+        route = self.file_size_route()
+        self.assertIn("Keep measuring and estimating every file that can be counted", route)
+        self.assertIn("Documents, generated files, lockfiles and pure data stay in the inventory "
+                      "and are exempt from this review", route)
+
+    def test_finished_400_line_module_with_second_job_gets_review(self):
+        self.assertEqual(self.bundled_alarms()[0], "400")
+        route = self.file_size_route()
+        self.assertIn("Use the finished size", route)
+        self.assertIn("From §7’s review band onward, list the jobs with line ranges when the change "
+                      "adds a job, materially grows the file or reveals a dependency that affects the work", route)
+        self.assertIn("Check a new file when finished", route)
+
+    def test_unchanged_long_move_keeps_valid_review(self):
+        route = self.file_size_route()
+        self.assertIn("Moving a file intact with the same jobs and dependencies does not trigger a review", route)
+        self.assertIn("An earlier review still holds if the file only grew within the same job", route)
+
+    def test_first_crossing_of_1000_needs_a_durable_reason_even_after_review(self):
+        self.assertEqual(self.bundled_alarms()[1], "1,000")
+        route = self.file_size_route()
+        self.assertIn("At the first crossing of §7’s written-reason threshold, even a previously "
+                      "reviewed file needs a reason to stay whole", route)
+        self.assertIn("at the top of the file or, if it cannot take comments, in the existing "
+                      "plan, debt register or handoff", route)
+
+    def test_conflicting_file_count_or_size_goes_back_to_owner_before_editing(self):
+        route = self.file_size_route()
+        self.assertIn("If a requested file count or size would separate the wrong jobs, stop before editing", route)
+        self.assertIn("Show the requested limit, the jobs and their line ranges, and how you recommend "
+                      "grouping them. Wait for the owner’s decision", route)
 
     def test_old_or_partial_verification_results_get_a_warning(self):
         own = self.own_instructions()

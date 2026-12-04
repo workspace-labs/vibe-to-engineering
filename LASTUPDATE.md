@@ -1,5 +1,9 @@
 # Latest update — 2026-12-04
 
+## 0.9.0-dev — Joining the build standard
+
+New plans use engineering standard 1.22.0. The final or stopped report accounts for each finding, the work that can go ahead, and the checks a maintainer can repeat. The development limits still apply. [Round B checks and earlier revisions](TEST-EVIDENCE.md)
+
 ## 0.9.0-dev — Folder preparation
 
 The plan still shows both folder trees, how many lines each file and folder contains today, and the estimates after the proposed moves. The code review has been removed. A review-era plan asks its owner to make a new plan before printing or approval. Earlier plans retain their original workflow.

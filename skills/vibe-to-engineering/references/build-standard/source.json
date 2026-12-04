@@ -1,8 +1,8 @@
 {
   "schemaVersion": 2,
   "repository": "https://github.com/workspace-labs/software-engineering-build-standard",
-  "commit": "cc4e4f1259a439cb94faff651a26454e4ad5f9f9",
-  "version": "1.18.0",
+  "commit": "9c9f1079c66f8e417fffe7d2f987293aa256d128",
+  "version": "1.22.0",
   "link_rewrite": {
     "from": "](../SKILL.md",
     "to": "](../standard.md",
@@ -16,11 +16,11 @@
     },
     "references/architecture-and-boundaries.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/architecture-and-boundaries.md",
-      "sha256": "622f017553b4e40ceaddbface06776fca4a72c75ea095ef3accf0b65002101d4"
+      "sha256": "6e3951000e7e856ef0f4d6f86f3d6f019b07ef175653d002e68ef0d726f19361"
     },
     "references/backend.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/backend.md",
-      "sha256": "fcf690ee763ee9a09bc98c547ee1aa68c16952a970625195aca6ce950e86e3dd"
+      "sha256": "2d4a852fd0eb81b8ed7ab5f33db30982b71d18fd2559ad077abd81cae1800e7a"
     },
     "references/coverage-and-evidence.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/coverage-and-evidence.md",
@@ -29,7 +29,7 @@
     },
     "references/data-state-and-runtime.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/data-state-and-runtime.md",
-      "sha256": "bcb49fab444975b2f01a861ced294c14ba14370e44a741e3c9ebfedf63a1ec8e"
+      "sha256": "361b20dff7c74d74aa0b9fab2c5fe7ce966c03aaf0d040554ef3a7058b5a1f49"
     },
     "references/frontend.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/frontend.md",
@@ -37,11 +37,11 @@
     },
     "references/layout-map.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/layout-map.md",
-      "sha256": "c2de6b7e4338a40efad1506af8bef2b26ff499335fa4f5093661eaa8e134f51d"
+      "sha256": "3e06afa927b550d3f671cdddf444c150d1457018fde11d32c4c3e815bc048c86"
     },
     "references/platform-services.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/platform-services.md",
-      "sha256": "942f8010ca2d44807dd5c61ca498c6cb9ab05f12ae029c6d251ea7fd425b543e"
+      "sha256": "f0dd87892c1566135df1b61682f5e656dd157dad239041519173f8c888cacf6c"
     },
     "references/repository-and-delivery.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/repository-and-delivery.md",
@@ -50,31 +50,31 @@
     },
     "references/review-and-completion.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/review-and-completion.md",
-      "sha256": "a4a1a7734071fdf233e6ba1dfb8f187604a97cc0ae0a01b3c59e9962cd6e206a"
+      "sha256": "6c05d00055cb6ca39701c90d87ab68c6566ea32954f26a192218d6622b045a09"
     },
     "references/team-and-lifecycle.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/team-and-lifecycle.md",
-      "sha256": "433d192a4b60b9dce4b1f8b42558e71994a84618b6bf7c6999fb5675839e81b1"
+      "sha256": "41bf44671ca0b6912c9752eb6b292f77d0ef167d1c70fd123d1f4b01770989ee"
     },
     "references/trees/README.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/trees/README.md",
-      "sha256": "d089cf6d5796888dcc594d6ad19da087c143e4946b411a874c0fc1085884e711"
+      "sha256": "68bced2763d8732d7db82366d9febfc8f2c1cdd55d14221e389752306f7f3006"
     },
     "references/trees/ai-service.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/trees/ai-service.md",
-      "sha256": "ed7ce7f4662d52c72826b640aa92d3fa64ad76f1f3f4e555d46bcc21429184ab"
+      "sha256": "42ecee1a91e139735f44b570f275f5fd65d210211dd09f8fb4d1dd7c93c9b192"
     },
     "references/trees/api-backend.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/trees/api-backend.md",
-      "sha256": "cb3c4ac21d8ed4d0b57c90bdd08534015c6c8bd96d7611ede550a12d93661388"
+      "sha256": "956c155009b73fd8e003bc05a2e590c6433d4a5970c196b8363ebf1829b7eea0"
     },
     "references/trees/cli-tool.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/trees/cli-tool.md",
-      "sha256": "fa1bef47a98ceecab1c12dcd1735daa37f320e46464cac2d15314b9b78baa621"
+      "sha256": "c4d9a12002be95f5ee6c8d767011342a317eca9bddd0d19368b88ae52bce6f24"
     },
     "references/trees/data-pipeline.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/trees/data-pipeline.md",
-      "sha256": "b5143d1919d0b09f482576aee785e0ed715bcabc0993cf45b16637fa02c0be5a"
+      "sha256": "116c77e2deac7482b85abd28919f1b2c5b41bc40b6905d265c6c53281fcfb490"
     },
     "references/trees/desktop-app.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/trees/desktop-app.md",
@@ -82,7 +82,7 @@
     },
     "references/trees/library.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/trees/library.md",
-      "sha256": "579f92af51c7f101fe7bc938a289fb73ef145ad43f6c7d18cda683402dd2e42f"
+      "sha256": "c092608c557b4a0abc9d8f5195947d578ed5aea29db9a5f0190331337b50d203"
     },
     "references/trees/mobile-app.md": {
       "upstream_path": "skills/software-engineering-build-standard/references/trees/mobile-app.md",
@@ -102,7 +102,7 @@
     },
     "standard.md": {
       "upstream_path": "skills/software-engineering-build-standard/SKILL.md",
-      "sha256": "14fb508033f6de0d6bc44e61455371a8c59e287af306ed7c8755f5537ff04459"
+      "sha256": "fe3eb27ccecc5bade50308fbf7c82fc4ea727ec330d617016a88d88d221b2101"
     }
   }
 }

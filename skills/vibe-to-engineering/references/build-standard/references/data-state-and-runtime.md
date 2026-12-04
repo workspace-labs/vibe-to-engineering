@@ -72,6 +72,31 @@ For important persisted or shared data, know explicitly:
 
 Display preferences must not silently change canonical storage semantics. Unit conversions happen at explicit boundaries. UI labels must not define data contracts implicitly.
 
+**From the first rule that stored data must always satisfy, enforce it where the data is
+written.** Use the approved Data document when there is one. For required values, unique
+values or links to existing rows, use the store's own constraints where supported
+(for example, `NOT NULL`, `UNIQUE` or a foreign key). Check that each is active. SQLite
+normally needs foreign keys enabled on every connection. Keep app checks for helpful
+messages, but two callers can both pass a check before either writes.
+
+- If the store cannot express a rule, such as bookings that must never overlap, use an
+  atomic write or a transaction or lock proven to prevent competing writes from breaking
+  it. A transaction's default isolation may let both writes succeed. A small local tool
+  does not need to add a database just to enforce its data rules (§22).
+- Give the person a clear answer when a known rule rejects a write. Over HTTP, return a
+  suitable 4xx in the §66 error shape, often 409 for a conflict. Keep raw database errors
+  private and reserve 5xx for server failures. Report unrelated failures separately.
+- Before adding a rule to existing data, find rows that already break it and follow §43.
+  Show what needs a decision. The owner decides before anyone changes or deletes those rows.
+- Where writes can compete, use a disposable copy with the product's store engine and
+  relevant settings. Pick writes that each pass alone but would break the rule together.
+  Make them overlap in time. Derive the expected outcomes from the constraint. For two
+  bookings competing for the last slot, exactly one succeeds. With two free places
+  and three requests for one place each, two succeed and one is refused. Check each
+  caller's answer and that the saved data obeys the rule.
+  A mock or two writes in sequence cannot show this. Where writes cannot compete, try
+  one invalid write and check that the store or its fallback refuses it.
+
 ## §40 Units and representation
 
 Whenever software handles physical or measured quantities — distance, speed, depth, temperature, angle, time, currency, coordinates — define the canonical internal representation. Treat display and input units separately from canonical storage unless the architecture explicitly says otherwise. Convert at clear boundaries.

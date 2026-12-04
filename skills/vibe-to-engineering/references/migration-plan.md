@@ -108,21 +108,43 @@ Every phase report, a failed one and a `RESTORED` report included, carries one `
 
 Use one stable behavior label for each warning. Record its decision on a line of its own in the ledger, as `Verification Warning: OPEN — <behavior>` or `Verification Warning: ACCEPTED BY OWNER — <behavior>`. When a fresh covering check passes, record `Verification Warning: CLOSED — <same behavior>` beside its evidence. The map carries each decision forward until another decision for that label or a new migration.
 
+### Hand the work back
+
+At completion or an owner stop, use the original diagnosis, the approved changes (if any), and the evidence for the files as they stand. Give the owner these answers. Use public names. A result on a disposable copy applies only to that copy.
+
+- For **every original finding ID**, including minor ones, say what is resolved, what remains, the evidence, and which work the remainder affects. Include unfinished changes at a stop. A planned move or an accepted gap alone proves nothing was fixed.
+- Name the **original request** and answer for each affected part using the table below. If there was no referral, say so. Starting the original work is a separate decision.
+- Under **Checks to run again**, give the command, any required setup or local fixture, what it checks, and its last result. Say which checks a maintainer can run from a fresh checkout. Name each check available only in `.vibe-to-engineering/checks/` or another private location. Offer to keep those checks with the project's tests; wait for the owner's choice before copying anything. If no checks ran or none exist, say so.
+
+| What the evidence shows for this part of the request | Answer |
+|---|---|
+| The layout allows the work and the evidence settles each previous blocker | Can proceed |
+| A finding still prevents safe work | Still blocked — give its ID |
+| The evidence does not settle a blocker | Still unverified — name the missing check or evidence |
+
+Point the next maintainer to the project's layout notes, if kept. The ledger, map, evidence and checkpoints stay in the private migration folder. Identify any scratch folders and local runner enrollment needed for the checks. The owner decides what to keep. A fresh checkout lacks these local records.
+
+When a referred change can proceed, hand that part back to the build standard. Size the change on its own and record its starting state and checks under §18 before editing.
+
+A completed migration can leave part of the request unverified. A stop can leave other parts ready. At a stop use only the evidence already available; stop authorizes no further checks or changes.
+
 ## 4. The plan document
 
 The plan is written for the project's owner, who may not be a developer: plain language first, technical detail after. Its sections, in this order (the template has them all):
 
-1. **Summary for the owner** — where the project is now, the Material findings in plain words, the proposed architecture, one line per phase, and the approval scope. Approval records the plan and generates the map. The backup and Phase 1 also require the owner's explicit statement that the project is disposable and has synthetic secrets.
+1. **Summary for the owner** — the original request and which finding IDs hold it up, if any; where the project is now, the Material findings in plain words, the proposed architecture, one line per phase, and the approval scope. Approval records the plan and generates the map. The backup and Phase 1 also require the owner's explicit statement that the project is disposable and has synthetic secrets.
 2. **CURRENT → MIGRATION → TARGET** — one landscape page: the current tree, the phases as numbered steps, the target tree.
 3. **Findings** — ID, severity, criterion, evidence, impact. Minor findings too, marked as not acted on.
 4. **Target architecture** — the target tree with a one-line responsibility for each folder, and every major decision with its reason and the simpler alternative rejected.
    Include an **Engineering basis**: standard version, source commit, project type, selected
    tree guides, due-at placement decisions and accepted project-specific overrides. This fixes
    which rules the owner approves and the final reviewer checks. Follow this section with the generated **Full tree: before** and **Full tree: after** pages, then **Lines in every folder: before and after**. Add the files and lines stored directly in each folder to get the project total. A count including subfolders already includes the folders inside it.
-5. **Every file: before → after** — one row per file of the project, the ones the migration never touches included: its path; what happens to it (same · edited · moved → new path · split → parts · removed · new · ignored — never touched · nested repository — never touched); what it holds today and what it will hold afterwards, one line each. Rows are grouped by folder; a dependency or build-output folder is one row, and in a large project a folder whose files all stay the same may be one row (`src/ui/ — 42 files, unchanged`). The totals from the closing line of `checkpoint.py tree --current` stand above it, so the owner can see that no file was left out. Then **who owns each job**: every responsibility — database access, settings, routes, UI, domain rules, tests… — with the file or files that own it today and afterwards. Two owners before and one after is the point of a migration, in one glance. **Review candidates:** estimate the line count of every file the plan creates, moves, renames, edits, merges or splits, as it will be afterwards — a file moved intact and an edit that leaves the length unchanged included. Mark each one estimated at over 400 lines, the review alarm in §7 of the bundled standard, as `review candidate (~N lines)` in its row and list its jobs there; "over" means 401 or more. One estimated at over 1,000 lines (1,001 or more) also carries the written reason §7 asks for — for a cohesive file, that it has one job — or is split by responsibility. The mark asks the owner to look. File size alone is not a finding: a review candidate with one job stays whole.
+5. **Every file: before → after** — one row per file of the project, the ones the migration never touches included: its path; what happens to it (same · edited · moved → new path · split → parts · removed · new · ignored — never touched · nested repository — never touched); what it holds today and what it will hold afterwards, one line each. Rows are grouped by folder; a dependency or build-output folder is one row, and in a large project a folder whose files all stay the same may be one row (`src/ui/ — 42 files, unchanged`). The totals from the closing line of `checkpoint.py tree --current` stand above it, so the owner can see that no file was left out. Then **who owns each job**: every responsibility — database access, settings, routes, UI, domain rules, tests… — with the file or files that own it today and afterwards. Two owners before and one after is the point of a migration, in one glance.
+
+   **Review candidates:** Keep the measurements and estimates for every file, including an intact move. Apply [§7 to the proposed change](standard-alignment.md#file-size-has-one-home). Only where a review is due, mark the row `review candidate` and show the jobs with their line ranges. Recheck the decision against the finished file.
 
    The helper fills the summary, largest files, folder table and both line columns of every file row.
-   Use the high end of a range to flag a possible review candidate, showing the full range and the jobs it covers. Under **Why each new
+   If a review depends on an estimated range, show the whole range and explain what the high end could require. Under **Why each new
    file exists**, list every new path, the old path and exact line ranges it comes from, the finding ID,
    and why the new file exists. Mark ranges read from the current file as `exact`. Use `not yet exact`
    only when the boundary cannot be known before the split, and give the reason in that row.
@@ -164,7 +186,7 @@ The two trees on the overview page are plain text in the checkpoint tool's tree 
 
    Keep both full trees, all generated counts, and the file/change cells as generated. Starting at 100 saved files in the measured before inventory, the table gives the highest wholly unchanged folder one row with its saved-file count. A change or planned destination anywhere beneath a folder keeps it open down to its unchanged subfolders. Root files and marked excluded entries keep their own rows. Both full trees still list every saved file.
 
-   Write the descriptions beside the generated numbers. Changes to a path, operation or estimate require a fresh run of the helper before approval. The lowest estimates add up to the low end of the total. The highest estimates add up to its high end. The cover names possible largest files. Folder change includes subfolders and reads “uncertain” when the estimate allows more than one outcome. Large counts use commas to separate thousands. A range of changes reads, for example, “-25 to +30”. If the migration uses an unchanged grouped file as a source for a mapped file, put its exact public path in a phase’s **From** path cell so the map can verify it. Reconcile the summary, overview and phase allocations with the file rows. To revise a path or action, correct the change list and regenerate. The before tree is measured and the after tree is planned. Only the overview uses the shortened trees.
+   Write the descriptions beside the generated numbers. Changes to a path, operation or estimate require a fresh run of the helper before approval. The lowest estimates add up to the low end of the total. The highest estimates add up to its high end. When a total affects the owner’s decision, show one worked example from the actual rows and identify any unknown amounts. The cover names possible largest files. Folder change includes subfolders and reads “uncertain” when the estimate allows more than one outcome. Large counts use commas to separate thousands. A range of changes reads, for example, “-25 to +30”. If the migration uses an unchanged grouped file as a source for a mapped file, put its exact public path in a phase’s **From** path cell so the map can verify it. Reconcile the summary, overview and phase allocations with the file rows. To revise a path or action, correct the change list and regenerate. The before tree is measured and the after tree is planned. Only the overview uses the shortened trees.
 
    Use section 4’s `planstate.py` with `plan` for the complete HTML, `append-ledger` for each ledger addition and `map-data` for the approved map input. It publishes into the locked state directory and maintains its self-ignore file. Stop on any refusal.
 2. Replace every `{{PLACEHOLDER}}`. Repeat the rows and blocks marked "repeat" as often as needed and delete unused ones. Escape `&`, `<` and `>` in inserted text. Text that really contains two braces is written `&#123;&#123;`.

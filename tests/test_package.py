@@ -10,6 +10,14 @@ SKILL = ROOT / "skills" / "vibe-to-engineering"
 
 
 class Package(unittest.TestCase):
+    def test_repository_map_lists_all_installed_programs_and_templates(self):
+        tree = (ROOT / "README.md").read_text(encoding="utf-8").split("## Repository layout", 1)[1].split("```")[1]
+        for folder in ("scripts", "assets"):
+            for path in (SKILL / folder).iterdir():
+                if path.is_file() and path.suffix in (".py", ".html"):
+                    with self.subTest(path=path.name):
+                        self.assertIn(path.name, tree.split())
+
     def test_installable_package_contains_the_exact_license(self):
         self.assertEqual((SKILL / "LICENSE").read_bytes(), (ROOT / "LICENSE").read_bytes())
 

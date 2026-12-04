@@ -343,7 +343,7 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
       <!-- repeat: one row per file, grouped by folder. Change: same, edited, moved → new path, split → parts, removed,
            new, ignored — never touched, nested repository — never touched. A dependency or build-output folder is
            one row; in a large project a folder whose files all stay the same may be one row ("src/ui/ — 42 files").
-           A proposed file estimated at over 400 lines: begin Holds after with "review candidate (~N lines)" and list its jobs. -->
+           When §7 calls for a review, begin Holds after with "review candidate" and list the jobs with their line ranges. -->
       <tr><td class="path">{{FILE_PATH}}</td><td>{{FILE_CHANGE}}</td><td class="num">{{FILE_LINES_NOW}}</td><td class="num">{{FILE_LINES_AFTER}}</td><td>{{FILE_HOLDS_NOW}}</td><td>{{FILE_HOLDS_AFTER}}</td></tr>
       <!-- /repeat -->
     </tbody>

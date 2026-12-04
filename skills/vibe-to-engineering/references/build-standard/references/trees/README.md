@@ -21,7 +21,7 @@ source in `src/`; use `apps/<name>/src/` when the current scope requires multipl
 | a phone or tablet app | [mobile-app.md](mobile-app.md) |
 | a command a person runs in a terminal | [cli-tool.md](cli-tool.md) |
 | code other projects import as a dependency | [library.md](library.md) |
-| a product whose core features call a model | [ai-service.md](ai-service.md) |
+| any product with a feature that itself calls a model — also use this example alongside the host product’s tree | [ai-service.md](ai-service.md) |
 | jobs that move and transform data on a schedule | [data-pipeline.md](data-pipeline.md) |
 | several deployable apps sharing code, one repository | [monorepo.md](monorepo.md) |
 

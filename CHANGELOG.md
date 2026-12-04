@@ -9,6 +9,10 @@
 - Explain each owner decision in plain words, count retained destinations accurately on the map and put the approved scope beside the final result.
 - Keep an approved plan and its map usable when someone asks for another print. The renderer directs them to print a separate copy. Recording approval without a receipt now explains where to find it and how to supply it.
 
+- New plans use build standard 1.22.0. Assess a referral once, keep the basis of an approved plan, and review file size when the change affects a file’s jobs.
+- At completion or an owner stop, account for each finding and say which requested work can proceed. Identify the checks a new maintainer can run and offer to keep private checks with the project.
+- List every program and template in the repository map. If the approved PDF is lost or replaced, explain how to restore it or publish the next version.
+
 ## [0.8.0-dev] - 2026-11-30
 
 - Mask pieces assembled by Ruby and PHP format calls in named arguments. Restrict the HTTP readability exception to complete methods, character sets and media types.
