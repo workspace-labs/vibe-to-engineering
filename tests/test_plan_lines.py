@@ -229,7 +229,7 @@ class PlanLines(unittest.TestCase):
         self.assertEqual(len(re.findall(r"<b>Phase 1 / .*?</b>", page)), len(headings))
         old_headings = iter(headings)
         older = re.sub(r"<b>Phase 1 / .*?</b>", lambda _: next(old_headings), page)
-        unmarked = older.replace(' class="v2e-plan-4"', "").replace(" / 1000 lines</b>", " / 1000–1000 lines</b>")
+        unmarked = older.replace(' class="v2e-plan-5"', "").replace(" / 1000 lines</b>", " / 1000–1000 lines</b>")
         for form in (page, unmarked):
             entries = PlanEntries(form)
             self.assertEqual(entries.allocations, expected)

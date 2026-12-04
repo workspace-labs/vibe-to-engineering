@@ -124,21 +124,14 @@ class ProjectReader:
                 with self.parent(entry):
                     pass
 
-    def read(self, path, limit=None):
+    def read(self, path):
         expected = self.remember(path)
         with self.parent(path) as (parent, leaf):
             fd = os.open(leaf, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=parent)
             try:
                 if stamp(os.fstat(fd)) != stamp(expected):
                     raise PlanError("a saved file was replaced before reading")
-                if limit is None:
-                    data = read_bytes(fd)
-                else:
-                    if expected.st_size > limit:
-                        raise PlanError("saved file exceeds the source read limit")
-                    # A writer can grow a file after fstat. Never allocate beyond the admitted size.
-                    with os.fdopen(fd, "rb", closefd=False) as stream:
-                        data = stream.read(expected.st_size + 1)
+                data = read_bytes(fd)
                 if stamp(os.fstat(fd)) != stamp(expected) or len(data) != expected.st_size:
                     raise PlanError("a saved file changed while reading")
             finally:

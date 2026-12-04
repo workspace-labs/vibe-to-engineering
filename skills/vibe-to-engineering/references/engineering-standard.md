@@ -25,7 +25,7 @@ changing behavior, or migrating merely to resemble an example tree.
 - **Judge fitness, not resemblance.** The question is whether this structure makes the project's typical changes cheap, safe and easy to find — not whether it looks like a template you like. No layout is correct in general.
 - **Proportion.** Structure must be earned by the project's real size and responsibilities. More folders, layers or abstractions are not more engineering; often the right answer is fewer.
 - **Conventions first.** The stack's and framework's conventions (where routes, pages, migrations, configuration files or packages must live) outrank generic preferences.
-- **Structural means structural.** A structural problem is one whose fix is moving, splitting, grouping, re-bounding or de-duplicating code. Bugs, style, performance, security flaws and missing features are reported separately and never justify a migration by themselves.
+- **Structural means structural.** A structural problem is one whose fix is moving, splitting, grouping, re-bounding or de-duplicating code.
 
 ## 2. Context before criteria
 
@@ -107,10 +107,9 @@ Each criterion gives what good looks like, the evidence of a problem, what is no
 ### C9 Configuration boundaries
 
 - **Good:** environment-specific values are read in one place and passed in; secrets never live in the source.
-- **Problem evidence:** the same URL, key, port or path hard-coded in several files (give the count); environment variables read ad hoc throughout the code; secrets committed to the repository.
+- **Problem evidence:** the same setting supplied in several files (give the count); environment variables read ad hoc throughout the code.
 - **Not a problem:** true constants; configuration files at the location a tool requires.
-- **Check:** search for literals such as URLs, ports and keys, and for every place the environment is read. Read files that hold secrets (`.env` and its variants, key and credential files) for their key names only, never their values.
-- A committed secret is a security finding: report it at once, in plain words — by file, line and key name, never its value or any part of it. Moving it is not a silent migration step — the secret needs rotating, and that is the human's decision.
+- **Check:** trace where the project reads its settings. Read files that hold secrets (`.env` and its variants, key and credential files) for their key names only, never their values. If you encounter a committed secret while tracing settings, identify it by file, line and key name, never its value.
 
 ### C10 Test organization
 
@@ -174,7 +173,6 @@ Each criterion gives what good looks like, the evidence of a problem, what is no
 
 - **Material** — the evidence shows a real, present cost or risk: changes demonstrably spread across unrelated places; a module everything depends on mixes unrelated jobs; duplicates that have already drifted; dependency cycles or reversed dependencies that block testing or reuse; a leak across the client/server boundary; tests that never run.
 - **Minor** — local or cosmetic: inconsistent names in a few files; one grab-bag helper; a long but mostly cohesive file.
-- **Outside structure** — bugs, security problems, performance, missing features, style. Report them separately and plainly; never use them to justify a migration. Report security problems immediately.
 
 **The verdict:**
 

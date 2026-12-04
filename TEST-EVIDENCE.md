@@ -1,5 +1,22 @@
 # Skill validation evidence
 
+## 0.9.0-dev — Folder preparation, 2026-12-04
+
+The baseline at `e13cfef` contains 388 portable and 775 native test methods. Fresh discovery on macOS arm64 found 294 portable methods across 32 required groups and 661 native methods across 76 groups after removing the code review. No required groups were missing and no methods appeared twice.
+
+| Local run | Methods passed | Failures | Errors | Skips |
+|---|---:|---:|---:|---:|
+| Portable, Apple Python 3.9.6 | 294 | 0 | 0 | 0 |
+| Portable, Homebrew Python 3.12.14 | 294 | 0 | 0 | 0 |
+| Portable, Homebrew Python 3.15.2 | 294 | 0 | 0 | 0 |
+| Full macOS arm64, CLT Python 3.9.6 | 661 | 0 | 0 | 0 |
+
+Each interpreter ran `-B tests/run_validation.py --scope portable`. CLT Python ran `-B tests/run_validation.py --scope macos` with Node 20.20.2, Google Chrome and the hash-verified pinned reader directory. All four reader-matrix methods ran. The sealed files, bundled 1.18.0 standard and all 20 wording fingerprints matched the baseline.
+
+The earlier-version refusal covered publishing, printing, recording and checking approval, and generating the map. The older unmarked plan completed its previous workflow. Changing the exact scope statement in each of five places failed its test. Reintroducing each retired module or reference, the inventory-view directory or a removed section name failed the package guard.
+
+The builder printed a complete synthetic plan with Chrome and visually inspected all 11 pages. Page 1 carried the scope statement. Page 6 reconciled 14 project lines before and after, with two fewer direct lines in the root and two lines in the new folder. These checks ran on macOS. Independent review and live migration with an agent are pending.
+
 ## Source reading, Round 2 Fix 8 — 2026-12-01
 
 - Apple Python 3.9.6 and Homebrew Python 3.12.14 each passed **388/388 portable methods** on macOS arm64 across 51 required groups, with zero failures, errors or skips. All 20 governed wording fingerprints matched. The runs took 120.767 and 94.306 seconds.

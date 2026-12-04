@@ -13,6 +13,34 @@ from treeview import display_path
 from watched import SECRET_FILES
 
 
+def require_separate_project(project):
+    # Physical identities also catch a different case spelling on macOS.
+    # Only ancestor metadata is needed. Do not survey either tree first.
+    skill = Path(__file__).resolve().parents[1]
+    try:
+        tool = identity(skill.stat())
+        target = identity(project.stat())
+        overlaps = (tool == target or any(identity(parent.stat()) == tool for parent in project.parents)
+                    or any(identity(parent.stat()) == target for parent in skill.parents))
+    except OSError:
+        raise PlanError("could not identify the project and skill directories") from None
+    if overlaps:
+        raise PlanError("the project and the trusted skill folder overlap; use a separate project folder")
+
+
+def protected_paths(project, names, labels):
+    result = set()
+    for label in labels:
+        parts = label.split("/")
+        if any(part in ("", ".", "..") for part in parts) or "\0" in label:
+            raise PlanError("protected path must be a relative saved filename")
+        if names:
+            names.check_text(label)
+        disk = names.disk_path(project, label) if names else label
+        result.add(os.fsencode(disk))
+    return result
+
+
 def is_secret(path):
     leaf = os.fsdecode(path.rsplit(b"/", 1)[-1]).lower()
     return any(fnmatchcase(leaf, pattern) for pattern in SECRET_FILES)
@@ -219,5 +247,6 @@ def measure_saved(project, found, git_project=False, reader=None, names=None, ex
             with reader.measuring(path):
                 entry = measure_text(reader.read(path))
         result[path] = entry
-    reader.verify(set(candidates) | secret_paths)
+    rule_paths = {path for path in reader.files if path.rsplit(b"/", 1)[-1].lower() == b".gitignore"}
+    reader.verify(set(candidates) | secret_paths | rule_paths)
     return result

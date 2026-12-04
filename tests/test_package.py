@@ -22,11 +22,47 @@ class Package(unittest.TestCase):
         self.assertIsNotNone(description)
         self.assertTrue(0 < len(description.group(1)) <= 1024)
         self.assertNotRegex(description.group(1), r"[<>]")
-        self.assertIn('version: "0.8.0-dev"', header)
+        self.assertIn('version: "0.9.0-dev"', header)
         config = (SKILL / "agents" / "openai.yaml").read_text(encoding="utf-8")
         summary = re.search(r'(?m)^\s+short_description: "(.*)"$', config)
         self.assertIsNotNone(summary)
         self.assertTrue(25 <= len(summary.group(1)) <= 64)
+
+    def test_owner_reads_the_same_scope_in_the_guide_and_every_outcome(self):
+        sentence = "vibe prepares your folders. It does not check your code for mistakes or security problems."
+        skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        template = (SKILL / "assets/plan-template.html").read_text(encoding="utf-8")
+        locations = {
+            "README introduction": (ROOT / "README.md").read_text(encoding="utf-8").split("\n## ", 1)[0],
+            "skill introduction": skill.split("## Start here", 1)[0],
+            "no migration report": skill.split("**No migration justified:**", 1)[1].split("**Migration justified:", 1)[0],
+            "every final report": skill.split("## 9. FINAL REVIEW", 1)[1].split("\n## ", 1)[0],
+            "first plan page": template.split('<section class="sheet" id="summary">', 1)[1].split("</section>", 1)[0],
+        }
+        for location, text in locations.items():
+            with self.subTest(location=location):
+                self.assertIn(sentence, text)
+
+    def test_retired_code_review_files_and_template_sections_stay_out_of_the_package(self):
+        retired = set("""
+            access-review.md important-files.md source-reading.md inventory-view
+            read_source.py read_source_files.py source_display.py source_mask.py source_mask_context.py
+            source_mask_expr.py source_mask_formats.py source_mask_literals.py source_mask_public.py
+            source_mask_random.py source_mask_shapes.py important_files.py important_idioms.py important_signals.py
+            plan_access.py plan_important.py plan_manifest.py plan_print.py
+        """.split())
+        self.assertEqual({p.name for p in SKILL.rglob("*")} & retired, set())
+        template = (SKILL / "assets/plan-template.html").read_text(encoding="utf-8")
+        for section in ("important-files", "outside-structure", "access-review", "key-notice"):
+            with self.subTest(section=section):
+                self.assertNotIn(section, template)
+
+    def test_inspection_limits_history_to_committed_filenames(self):
+        instructions = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        inspect = instructions.split("## 1. INSPECT (read-only)", 1)[1].split("\n## ", 1)[0]
+        for requirement in ("log --format= --name-only -z", "--no-ext-diff --no-textconv --no-show-signature",
+                            "Never print history contents, patches or diffs.", "History contents were not read"):
+            self.assertIn(requirement, inspect)
 
     def test_public_text_has_no_personal_paths(self):
         counts = scan_current(ROOT)

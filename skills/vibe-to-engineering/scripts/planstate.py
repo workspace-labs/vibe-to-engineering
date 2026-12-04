@@ -13,6 +13,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from checkpoint import STATE_DIR, require_untracked_state, resolve_project
 from gitrun import Fail, git
+from plan_sections import EarlierPlan, check_plan_form
 from platformgate import PlatformRefusal, require_supported_platform
 from render_map import LEDGER, MAP_DATA, PLAN, PlanEntries, project_directory_fd
 from store_transaction import entry, move_exclusive
@@ -159,17 +160,24 @@ def locked_state(project, *, create=False):
             yield parent, directory
 
 
-def run(project, operation, data=None, *, names=None, extra=()):
+def run(project, operation, data=None, *, names=None):
+    if operation == "plan":
+        document = data.decode("utf-8")
+        check_plan_form(document)
+        if names:
+            names.check_html(document)
     if operation != "check-approval":
         require_untracked_state(project)
     with locked_state(project, create=operation != "check-approval") as (parent, directory):
         if operation == "check-approval":
             from mapledger import current_approval
             plan_info, plan = snapshot(directory, PLAN)
-            ledger_info, ledger = snapshot(directory, LEDGER)
-            if plan is None or ledger is None:
+            if plan is None:
                 raise Fail("the plan and its approval record are required")
             versions = PlanEntries(plan.decode("utf-8")).versions
+            ledger_info, ledger = snapshot(directory, LEDGER)
+            if ledger is None:
+                raise Fail("the plan and its approval record are required")
             if len(versions) != 1:
                 raise Fail("the plan must show one version")
             fingerprint = git(["hash-object", "--no-filters", "--stdin"], cwd=project,
@@ -192,25 +200,16 @@ def run(project, operation, data=None, *, names=None, extra=()):
             raise Fail("the state .gitignore must contain the single line *")
         proposals = {} if ignore else {".gitignore": (None, b"*\n")}
         if operation == "append-ledger":
+            from mapledger import APPROVAL_EVENT, ledger_headings
             if old and not old.endswith(b"\n"):
                 old += b"\n"
+            first_added = len(old.decode("utf-8").splitlines()) if old else 0
             data = (old or b"") + data
-        if operation == "plan":
-            from plan_important import SNAP_SUFFIX, added_paths, check_important_form
-            document = data.decode("utf-8")
-            if names:
-                names.check_html(document)
-            requested = added_paths(document)
-            manifest = PLAN + SNAP_SUFFIX
-            original, _ = snapshot(directory, manifest)
-            if requested is None and original is not None:
-                raise Fail("a current plan cannot be replaced by an unmarked form")
-            if requested is not None:
-                from important_files import collect_project
-                from plan_manifest import manifest_bytes
-                expected = collect_project(project, names, added=requested, extra=extra)
-                check_important_form(document, expected)
-                proposals[manifest] = (original, manifest_bytes(expected))
+            headings = ledger_headings(data.decode("utf-8").splitlines())
+            if any(index >= first_added and APPROVAL_EVENT.fullmatch(event) for index, event, _ in headings):
+                _, plan = snapshot(directory, PLAN)
+                if plan is not None:
+                    check_plan_form(plan.decode("utf-8"))
         proposals[name] = (existing, data)
         publish(project, parent, directory, proposals, ignore)
 
@@ -220,7 +219,6 @@ def main():
     parser.add_argument("--project", required=True)
     parser.add_argument("operation", choices=(*TARGETS, "check-approval"))
     parser.add_argument("--name-map", help="owner-held map for a current plan")
-    parser.add_argument("--protect", action="append", default=[], metavar="PUBLIC_PATH")
     args = parser.parse_args()
     try:
         require_supported_platform()
@@ -231,17 +229,15 @@ def main():
                 raise Fail("supply the complete new record on standard input")
             data.decode("utf-8")
         project = resolve_project(args.project)
-        names, extra = None, ()
-        if args.name_map or args.protect:
-            if args.operation != "plan":
-                raise ValueError("name maps and extra protected paths apply to plan publication")
-            from private_names import load_name_map
-            from read_source_files import protected_paths
-            names = load_name_map(args.name_map, project)
-            extra = protected_paths(project, names, args.protect)
-        run(project, args.operation, data, names=names, extra=extra)
-    except (Fail, PlatformRefusal, OSError, ValueError) as error:
+        names = None
         if args.name_map:
+            if args.operation != "plan":
+                raise ValueError("name maps apply to plan publication")
+            from private_names import load_name_map
+            names = load_name_map(args.name_map, project)
+        run(project, args.operation, data, names=names)
+    except (Fail, PlatformRefusal, OSError, ValueError) as error:
+        if args.name_map and not isinstance(error, EarlierPlan):
             error = "confidential plan publication refused; check the source, labels and completed form"
         print("planstate.py: " + str(error), file=sys.stderr)
         return 1

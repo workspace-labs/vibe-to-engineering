@@ -22,8 +22,6 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from important_fixture import complete_empty, save_empty_record
-
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "vibe-to-engineering"
 SCRIPT = Path(os.environ.get("V2E_RENDER_PDF", SKILL / "scripts" / "render_pdf.py"))  # seam: test another copy
@@ -34,7 +32,7 @@ SECTIONS = ("summary", "overview", "findings", "target", "phases", "verification
 
 def filled_template():
     return re.sub(r"\{\{([A-Z0-9_]+)\}\}", lambda m: "Sample " + m.group(1).lower().replace("_", " "),
-                  complete_empty(TEMPLATE.read_text(encoding="utf-8")))
+                  TEMPLATE.read_text(encoding="utf-8"))
 
 
 def installed_browser():
@@ -54,8 +52,6 @@ class Renderer(unittest.TestCase):
     def render(self, html_text, env=None):
         html = self.tmp / "plan.html"
         html.write_text(html_text, encoding="utf-8")
-        if "v2e-plan-4" in html_text:
-            save_empty_record(html)
         pdf = self.tmp / "plan.pdf"
         done = subprocess.run([sys.executable, str(SCRIPT), str(html), str(pdf)], env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)

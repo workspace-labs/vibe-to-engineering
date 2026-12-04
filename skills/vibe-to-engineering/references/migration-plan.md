@@ -128,10 +128,6 @@ The plan is written for the project's owner, who may not be a developer: plain l
    only when the boundary cannot be known before the split, and give the reason in that row.
    The owner sees these rows before approval. For an output with no countable text, fill the separate purpose row and describe its place in its phase. The Migration Map allocates text lines only.
 
-   Include [Important files we checked and Problems outside the structure](important-files.md), with generated coverage, cited lines and unread reasons. Pass the same name map on plan publication. Keep the independently published coverage snapshot beside exported HTML.
-
-   Include **Who can open what?** from [the read-only access review](access-review.md). This separate result reaches the owner with either structural verdict. See that reference for the form and the no-migration report.
-
 6. **Migration phases** — a summary table, then for each phase: objective, findings fixed, changes (old path → new path; what is split into what), files in scope, expected tree afterwards, verification, risks. Then the record the documentation phase leaves in the project: where it goes and its exact text.
 7. **Verification and recovery** — the checks and what a pass means; how the backup and checkpoints work; what happens on a failure; that a restore needs approval.
 8. **What will not change** — the behavior and external contracts that stay as they are; what is out of scope (features, bug fixes, dependencies, data).
@@ -160,7 +156,7 @@ The two trees on the overview page are plain text in the checkpoint tool's tree 
 
    The helper also fills destination paths and sizes in **Why each new file exists**. Keep the rows for new and split text outputs. A move or edit has an optional allocation row. Keep it if the file receives mapped code and otherwise remove the whole marked block. Fill the remaining evidence, finding, phase and reason fields for the retained rows. Exact sizes appear once. Labelled non-text outputs have their own purpose rows and take no line allocation.
 
-   The before count includes saved documentation, historical plans, reports and proof files. A line count does not establish what a file proves. The helper recognizes secret filenames even in ignored folders. It checks physical file identity (device and inode) before reading ordinary files. A secret-named link also protects its endpoint, inside or outside the project, when the operating system can identify it from metadata. A missing, looping or inaccessible endpoint cannot be identified. Saved symbolic links keep their link label.
+   The before count includes saved documentation, historical plans, reports and proof files. A line count does not establish what a file proves. Pass `--protect PUBLIC_PATH` to `plan_trees.py` for each additional file the owner or project marks secret. The helper recognizes secret filenames even in ignored folders. It checks physical file identity (device and inode) before reading ordinary files. A secret-named link also protects its endpoint, inside or outside the project, when the operating system can identify it from metadata. A missing, looping or inaccessible endpoint cannot be identified. Saved symbolic links keep their link label.
 
    A saved, nonempty file with the same Git index object as a known secret also gets the secret label. Separate ordinary files can have the same byte length or even the same unsaved contents. They are counted, including zero lines for a separate empty file. Git applies its own ignore rules. The helper stops before inventory if an ignore file is a known physical secret. A missing, unreadable or changing saved file stops measurement. The error uses its displayed path, including the owner’s public label when a name map is in use. Inspect a stable working copy with trusted Git configuration.
 

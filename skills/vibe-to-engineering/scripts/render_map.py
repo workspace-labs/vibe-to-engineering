@@ -27,7 +27,7 @@ if os.name == "posix":
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # support isolated Python (-I)
 import render_pdf
-from plan_sections import is_current_form
+from plan_sections import EarlierPlan, check_form_tag
 from plan_measure import is_secret
 from migration_measure import measure_text
 from mappair import MAP_HTML, MAP_PDF, PENDING_PAIR, check_pending, publish_pair, recover_pair
@@ -72,7 +72,7 @@ class PlanEntries(HTMLParser):
             self.pieces.append("\n")
         attrs = dict(attrs)
         classes = (attrs.get("class") or "").split()
-        if tag == "html" and is_current_form(attrs):
+        if check_form_tag(tag, attrs):
             self.current_form = True
         if tag == "table" and attrs.get("id") == "new-files":
             if self.has_new_files_table:
@@ -1015,7 +1015,7 @@ def main(argv):
             return code
         return render_project(project)
     except (Fail, PlatformRefusal, OSError, UnicodeError, ValueError, OverflowError) as error:
-        if confidential and not isinstance(error, TrackedState):
+        if confidential and not isinstance(error, (TrackedState, EarlierPlan)):
             error = "confidential map refused; check the name map, plan and ledger"
         print("render_map.py: error: %s" % error, file=sys.stderr)
         return 1

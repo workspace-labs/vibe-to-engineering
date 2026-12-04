@@ -3,10 +3,12 @@ name: vibe-to-engineering
 description: "Decides from evidence whether an existing software project's structure shows vibe-coded or ad-hoc development and, only if restructuring is justified, converts it into a project-specific engineered architecture through a controlled migration the human approves step by step: read-only inspection and diagnosis, current and target trees, a phased plan with Engineering-Migration-Plan.pdf, a verified recovery baseline, one approved phase at a time with tests and a checkpoint after each, failure investigation against the last known-good checkpoint, and a final review that reports ALL GREEN only when every final check passes. Use when the user invokes vibe-to-engineering, asks whether a project is vibe-coded or structurally sound, or asks to restructure a whole existing project into a proper engineering architecture. Not for building features, fixing bugs or small local refactors."
 license: MIT
 metadata:
-  version: "0.8.0-dev"
+  version: "0.9.0-dev"
 ---
 
 # vibe-to-engineering
+
+vibe prepares your folders. It does not check your code for mistakes or security problems.
 
 **Development status — unreleased candidate.** Read-only INSPECT, DIAGNOSE and DESIGN are allowed on
 a real project.
@@ -43,13 +45,13 @@ defines placement and boundaries; this skill governs migration scope, checks and
 
 Before listing any names, ask the owner whether any project, file or folder names are confidential. Wait for the answer. If there are any, have the owner supply an absolute path to a private JSON file outside the project. It maps each exact name component to a unique neutral label, for example `{"Orchard notes.py":"private-file-1","Orchard drafts":"private-folder-1"}`. Include names that repeat the confidential wording in another filename. Keep this same mapping privately for the whole run, including retries, revisions and later sessions.
 
-Give `read_source.py`, `important_files.py`, `planstate.py plan`, `plan_trees.py`, `migration_evidence.py`, `tree --current`, `render_pdf.py <html> <pdf>` and `render_map.py --project <project>` the extra arguments `--name-map <absolute-file>` every time. Use only the resulting public names when composing the plan HTML, ledger, Migration Map JSON, headings, old-line ranges and messages, before writing or presenting any of them. Keep source IDs, counts and ranges tied to those names. Use the private mapping only for actual disk access. Never copy it into the project, approval or evidence. If the map is missing, ambiguous, or declared wording appears anywhere in another name, stop before displaying or recording the inventory. The refusal shows the complete filename with angle-bracketed public labels in place of private wording. Add that full name to the private mapping before retrying. Ordinary projects use the existing commands.
+Give `planstate.py plan`, `plan_trees.py`, `migration_evidence.py`, `tree --current`, `render_pdf.py <html> <pdf>` and `render_map.py --project <project>` the extra arguments `--name-map <absolute-file>` every time. Use only the resulting public names when composing the plan HTML, ledger, Migration Map JSON, headings, old-line ranges and messages, before writing or presenting any of them. Keep source IDs, counts and ranges tied to those names. Use the private mapping only for actual disk access. Never copy it into the project, approval or evidence. If the map is missing, ambiguous, or declared wording appears anywhere in another name, stop before displaying or recording the inventory. The refusal shows the complete filename with angle-bracketed public labels in place of private wording. Add that full name to the private mapping before retrying. Ordinary projects use the existing commands.
 
 1. **Find the project.** It is the folder the human names. If none is named, it is the root of the current git repository, or else the current folder. If that is not clearly one software project (a home folder, a folder holding several projects, an empty folder), ask which one. Use the owner’s public project label when naming the project. The project folder itself is never moved or renamed.
 2. **Resume if a migration exists.** If `<project>/.vibe-to-engineering/ledger.md` exists, read it. Its last entry says where the migration stands: tell the human in one line and continue from exactly there. Never redo a completed phase; never skip a gate. A phase recorded as started but not completed is handled as a break (section 8). If the last entry is a completion (ALL GREEN, COMPLETE WITH APPROVED BASELINE FAILURES, or COMPLETE WITH ACCEPTED VERIFICATION GAPS) or MIGRATION STOPPED, that migration is over: say so, and begin again at INSPECT only if the human asks. A new migration keeps the same ledger and store, and gives its checkpoints a run prefix (`r2-00-baseline`), because labels are never reused.
 3. Otherwise begin at INSPECT.
 
-On resume, an approval by itself permits only recording the plan approval and generating the map. Before backup, baseline or Phase 1, apply section 6’s checks again: the current plan must match its approval and the owner must have confirmed a disposable project with synthetic secrets. Runner enrollment always needs the human’s separate decision. Apply the per-key owner decision in [Important files we checked](references/important-files.md) before backup, baseline checks, enrollment or Phase 1, including on resume.
+On resume, an approval by itself permits only recording the plan approval and generating the map. Before backup, baseline or Phase 1, apply section 6’s checks again: the current plan must match its approval and the owner must have confirmed a disposable project with synthetic secrets. Runner enrollment always needs the human’s separate decision.
 
 **Conventions.** `<skill>` is this skill's folder and `<project>` the project's folder. `checkpoint.py …` is short for `/usr/bin/python3 -IB <skill>/scripts/checkpoint.py --project <project> …` on macOS. Use the absolute path of an independently installed skill outside the inspected project. Before approval, start tools from a trusted folder outside the project with a clean environment (no shell startup, interpreter, developer-tool or loader overrides). Use the system Python in isolated mode as shown, including for read-only history helpers: explicitly import siblings from the trusted skill's scripts directory. Use absolute paths for any other inspection utility, including optional `pdftotext`; verify the chosen installation and its resolved target are outside the project. If you cannot establish the tool's identity, stop before launch. Other platforms remain unsupported; help is available without execution.
 
@@ -133,7 +135,7 @@ Never write PASS for a check that did not run: write `N/A — <reason>` or `FAIL
 
 ## 1. INSPECT (read-only)
 
-Before plan approval use [the source reader](references/source-reading.md) every time project text is displayed, including during diagnosis, access review and plan preparation. Use `checkpoint.py tree --current` for the file inventory. It applies the bundled Git safeguards before reading the index. Never run direct `git status` or a Git diff against the working tree during inspection or baseline recording. Git can execute a configured clean filter when it compares a changed file, even with optional locks and fsmonitor disabled. During inspection, do not run builds, tests, installers, formatters, auto-fixing linters, project scripts, or any command that writes files or uses the network. Write nothing anywhere in the project.
+Read files, list folders and search. Use `checkpoint.py tree --current` for the file inventory. It applies the bundled Git safeguards before reading the index. Never run direct `git status` or a Git diff against the working tree during inspection or baseline recording. Git can execute a configured clean filter when it compares a changed file, even with optional locks and fsmonitor disabled. During inspection, do not run builds, tests, installers, formatters, auto-fixing linters, project scripts, or any command that writes files or uses the network. Write nothing anywhere in the project.
 
 For optional branch, commit and history evidence, load the bundled helpers with Python bytecode writing disabled (`-B`). First require `checkpoint.is_git_project(project)` to return true so the index guards are applied. Then run `nested.refuse_partial_clone(project, "the project's git repository")` to guard against lazy fetching on older Git versions. After those checks, use `gitrun.git(..., cwd=project)` for `symbolic-ref --quiet --short HEAD` and `rev-parse --verify HEAD`. Handle detached or unborn branches explicitly. For names of files in committed objects use `log --format= --name-only -z` with `--no-ext-diff --no-textconv --no-show-signature` to disable configured diff, text conversion and signature verification programs. Convert names to escaped public labels before display. Never print history contents, patches or diffs. Report “History contents were not read”. The helper removes redirecting, configuration and trace environment variables and disables hooks, fsmonitor, optional locks and lazy fetching. Never pass `status` or working-tree diffs to the helper. If a guard refuses, record that history was unavailable. See `references/recovery.md`, G11.
 
@@ -145,15 +147,14 @@ Establish, with paths as evidence:
 - the entry points and how the application is composed;
 - the current tree — `checkpoint.py tree --current` prints every file and writes nothing: files git ignores, nested repositories and the skill's own folder are marked where they sit, and a folder holding only ignored files (dependencies, build output) is one line with its count. Show the human this full tree, never a shortened one;
 - where each responsibility lives: UI and frontend, backend, API, domain rules, services, persistence and data, configuration, tests, build and packaging;
-- the main data and control flows — trace one or two real features end to end to understand the flow, then account for every program-listed important file;
+- the main data and control flows — trace one or two real features end to end;
 - how the project is built, tested and run, from its manifests and CI files, without running them;
 - its size: source files, lines, the largest files, the most-imported modules and, with git history, which files change together;
 - where the application reads and writes data — database files, upload and export folders — and the environment variables or settings that choose them: checks must be pointed away from all of it;
 - **external contracts** that must keep working: entry points, public API or package exports, command names, routes and URLs, configuration and environment-variable names, data and database files, and paths used by CI, containers, deploy scripts or other projects;
 - the project's own rules and decisions (README, CONTRIBUTING, architecture notes, ADRs, AGENTS.md, CLAUDE.md). Apply the Standard row above.
 
-Follow [Important files we checked](references/important-files.md) during INSPECT. Include its coverage and Problems outside the structure with either verdict. Use the Inspection row for any part you cannot read.
-Read [Who can open what?](references/access-review.md) during INSPECT. Report missing access checks to the owner immediately and separately. Include the access results with either migration verdict.
+Use the Inspection row for any part you cannot read.
 
 ## 2. DIAGNOSE (read-only)
 
@@ -162,14 +163,13 @@ Use the bundled standard's applicable rules and project-type tree; C1–C16 are 
 for deciding whether structural migration is justified. Record the standard version, selected tree,
 and each finding with: an ID (F1, F2…), the criterion and applicable standard rule IDs, the evidence
 (paths, line ranges or counts, import edges, duplicate locations — enough for someone else to re-check
-it), the practical impact, and the severity (Material or Minor). Broader product, security or operations
-work is reported separately, never silently added to the migration.
+it), the practical impact, and the severity (Material or Minor).
 
 Apply the Diagnosis row. Framework conventions, documented decisions, generated or vendored code and a small project being simple are not findings.
 
 Apply the verdict rule in the standard:
 
-- **No migration justified:** report `NO MIGRATION REQUIRED`, explain in plain language why the current structure fits this project (with its evidence), list every finding judged Minor with its one-line reason as optional notes, and say that the human may still ask for a migration: the verdict is evidence for their decision, not a refusal. Follow the Verdict row.
+- **No migration justified:** report `NO MIGRATION REQUIRED`, explain in plain language why the current structure fits this project (with its evidence), list every finding judged Minor with its one-line reason as optional notes, and say that the human may still ask for a migration: the verdict is evidence for their decision, not a refusal. Include this sentence in the report: “vibe prepares your folders. It does not check your code for mistakes or security problems.” Follow the Verdict row.
 - **Migration justified:** continue straight to design. Nothing in the project changes until the plan is approved.
 
 ## 3. DESIGN TARGET ARCHITECTURE (read-only)
@@ -201,7 +201,7 @@ Cut the migration into phases with the rules in `references/migration-plan.md`: 
 
 Define the checks that prove the application still works — build, type check, tests and a smoke run of the real entry point — and what counts as a pass. If the project lacks the checks to prove its behavior is preserved, the first phase adds a safety net of characterization checks; that phase is part of the plan the human approves. When a result you rely on is old, or no check exercises what the plan changes the way it is really used, write a `VERIFICATION WARNING` (`references/migration-plan.md`, section 3) instead of calling it verified. Approving the plan does not accept an open warning unless the human's approval says so — ask. The human answers each open warning in one of two ways, and they are different: **add the check** — a plan revision that puts the covering check into the plan (new version, new fingerprint, approved again), after which the warning stays open until that check runs and passes; or **accept the gap** — recorded in the ledger in their words, and the behavior stays unverified.
 
-Prepare the explicit changes in public path labels, then supply the JSON array on stdin to `/usr/bin/python3 -IB <skill>/scripts/plan_trees.py --project <project>`. It returns the template with both full trees, project totals, folder totals and matching file rows with line counts. Fill the descriptions, source evidence, important-file coverage, problems outside the structure, access review and other narrative fields in memory as described in `references/migration-plan.md` §5. Supply its complete UTF-8 bytes on standard input to `/usr/bin/python3 -IB <skill>/scripts/planstate.py --project <project> plan`. Before writing any private record, the tools check the project’s Git index for the entire state folder. If an entry is already tracked, stop and ask the owner to decide how to handle its tracking or whether to use a clean copy. Never stage, untrack or rewrite history on the owner’s behalf. The state publisher holds the directory lock, checks owner, type, links and identity and creates the self-ignore file before publishing the plan. Use `append-ledger` on that command for every new ledger entry, and `map-data` for the approved map input. Never copy a template onto a project file, edit a record in place, or redirect the shell to a project destination. The state folder is the only place written before approval.
+Prepare the explicit changes in public path labels, then supply the JSON array on stdin to `/usr/bin/python3 -IB <skill>/scripts/plan_trees.py --project <project>`. It returns the template with both full trees, project totals, folder totals and matching file rows with line counts. Fill the descriptions, source evidence and other narrative fields in memory as described in `references/migration-plan.md` §5. Supply its complete UTF-8 bytes on standard input to `/usr/bin/python3 -IB <skill>/scripts/planstate.py --project <project> plan`. Before writing any private record, the tools check the project’s Git index for the entire state folder. If an entry is already tracked, stop and ask the owner to decide how to handle its tracking or whether to use a clean copy. Never stage, untrack or rewrite history on the owner’s behalf. The state publisher holds the directory lock, checks owner, type, links and identity and creates the self-ignore file before publishing the plan. Use `append-ledger` on that command for every new ledger entry, and `map-data` for the approved map input. Never copy a template onto a project file, edit a record in place, or redirect the shell to a project destination. The state folder is the only place written before approval.
 
 ## 5. GENERATE PDF, then stop
 
@@ -351,6 +351,8 @@ After the human approves it, use [Running a check batch](#running-a-check-batch)
 
 1. **Identify the reviewer.** When a separate agent is available, give it only the approved plan and the project. It reads, runs the checks and makes the comparison below. If the builder is the only agent available, redo INSPECT from scratch before reading your own phase notes. Record who built the migration and who actually performed the review.
 
+   Include this sentence in every final report: “vibe prepares your folders. It does not check your code for mistakes or security problems.”
+
    Include the applicable line with every final report, including a blocked review. Replace the names and checks with the actual record.
 
    | Who performed the review | Line to include |
@@ -360,11 +362,10 @@ After the human approves it, use [Running a check batch](#running-a-check-batch)
 
 2. Compare the APPROVED TARGET TREE with the ACTUAL FINAL TREE (`checkpoint.py tree --current`), marked lines included — an ignored file or nested repository that moved or disappeared is a difference too. Every difference must be covered by an approved plan revision; anything else is a finding.
 3. Verify: responsibility boundaries and dependency direction as designed; no dependency added or removed unless planned (compare the manifests and lockfiles with `00-baseline`); the build; the tests (none fewer than at the baseline, no new failures); the smoke run behaves as at the baseline; every ignored file and nested repository of `00-baseline` still there and unchanged, apart from files the checks rewrite (`checkpoint.py diff 00-baseline` reports none `gone` or `changed`); no migration remnants (unintended live references to old paths, temporary shims not meant to stay, empty folders, backup or scratch files, migration notes left in code); documentation that describes the structure matches it — above all the record the documentation phase wrote: every folder and file it names exists and holds what it says, and a mismatch is a finding. If the human declined the record, say that the project holds none.
-4. Final architecture and code review: reload [standard alignment](references/standard-alignment.md)
+4. Review the final folder structure: reload [standard alignment](references/standard-alignment.md)
    and `references/engineering-standard.md`, using the approved plan's standard version, tree and
    overrides. Check the same applicable placement and boundary rules used to design the target.
-   A Material structural finding that the migration left or introduced blocks completion. Report
-   unrelated unmet standard duties separately; do not expand the approved migration to implement them.
+   A Material structural finding that the migration left or introduced blocks completion.
 5. Blocking findings: report them and propose a corrective phase as a plan revision — new version, new PDF, new fingerprint (`references/migration-plan.md`, section 6) — and end with `AWAITING HUMAN APPROVAL`.
 6. Verification warnings come before the final checkpoint. If one is open, create no checkpoint: report it, ask the human to authorize its covering check or to accept the gap, and end with `AWAITING HUMAN APPROVAL`. On resume, continue at this step: run an authorized check that already exists through `evidence.py` — a pass closes the warning, a failure is a blocking finding (step 5) — or record the acceptance in the ledger. A check that must first be written is a corrective phase (step 5). That approval authorizes this one answer, nothing else.
 7. No blocking finding and no open warning: `checkpoint.py create NN-final` and `checkpoint.py verify NN-final` — once, after every warning is closed or accepted. If a session was interrupted after the checkpoint and before the outcome was recorded, `checkpoint.py list` shows `NN-final`: never create it again; verify it, confirm `checkpoint.py diff NN-final` reports no changes, and go on. Then report exactly one outcome and record it in the ledger:

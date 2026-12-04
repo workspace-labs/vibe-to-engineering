@@ -18,7 +18,7 @@
     [ignored], [nested repository] and [the skill's own folder]: they show what the migration never touches.
   - Severity and risk badges: class "material" or "minor"; "high", "medium" or "low".
 -->
-<html lang="en" class="v2e-plan-4">
+<html lang="en" class="v2e-plan-5">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -155,22 +155,6 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
 #folder-lines .uncertain, #folder-lines .shrank { background: var(--minor-bg); }
 #folder-lines .new, #folder-lines .grew { background: var(--low-bg); }
 
-#key-notice:not(:empty) { margin: 2mm 0; border-left: 2pt solid var(--ink); padding: 1mm 3mm; overflow-wrap: anywhere; }
-#key-notice h3, #key-notice ul, #key-notice p { margin: 1mm 0; }
-#important-files td:first-child, #outside-structure td:nth-child(3) { font-family: var(--mono); }
-
-/* Reading coverage gives paths and citations room to wrap; other plan tables keep their own layout. */
-#important-files th { box-sizing: border-box; }
-#important-files th:nth-child(1) { width: 32%; }
-#important-files th:nth-child(2) { width: 15%; }
-#important-files th:nth-child(3) { width: 16%; }
-#important-files th:nth-child(4) { width: 21%; }
-#important-files th:nth-child(5) { width: 16%; }
-#important-files th, #important-files td, #outside-structure th, #outside-structure td { overflow-wrap: normal; }
-#important-files td:first-child, #important-files td:nth-child(4), #outside-structure td:nth-child(3) { overflow-wrap: anywhere; }
-#important-files td, #outside-structure td { padding: 1.2mm 1.5mm; }
-#important-files .line-part, #outside-structure .line-part { display: inline-block; }
-
 /* phases */
 .phase { border: .8pt solid var(--soft); border-radius: 2mm; padding: 3.4mm 4mm 1mm; margin: 0 0 5mm; break-inside: avoid; }
 .phase > h3 { margin: 0 0 2.6mm; display: flex; justify-content: space-between; align-items: center; gap: 3mm; }
@@ -197,7 +181,7 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
   <h1>{{PROJECT_NAME}}</h1>
   <div class="meta"><span>Plan version {{PLAN_VERSION}}</span><span>{{PLAN_DATE}}</span><span class="path">{{PROJECT_PATH}}</span><span>{{STACK}}</span></div>
 
-  <div id="key-notice"></div>
+  <p>vibe prepares your folders. It does not check your code for mistakes or security problems.</p>
   <p class="verdict"><b>MIGRATION RECOMMENDED.</b> {{VERDICT_REASON}}</p>
 
   <div class="tiles">
@@ -395,29 +379,6 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
   </table>
 </section>
 
-<section class="sheet" id="important-files">
-  <h2>Important files we checked</h2>
-  <p id="important-totals">{{IMPORTANT_TOTALS}}</p>
-  <p>These files may control who can use the project, what it saves or what it does. Being listed does not mean there is a problem. Opened means the agent says it read the lines. In full covers every measured line. The program cannot prove the agent read or understood them, and the list cannot include every important file.</p>
-  <table><thead><tr><th>File</th><th>Area</th><th>Why check it</th><th>Lines opened</th><th>What we found or why we stopped</th></tr></thead><tbody>
-{{IMPORTANT_ROWS}}
-  </tbody></table>
-</section>
-<section class="sheet" id="outside-structure">
-  <h2>Problems outside the structure</h2>
-  <p>These observations are outside the structure. They do not count towards the verdict or authorize repairs during a structural phase. For permissions, see “Who can open what?” and its numbered rows.</p>
-  <p id="outside-none">None found in the files we opened. Not read: {{IMPORTANT_UNREAD}}.</p>
-</section>
-
-<section class="sheet" id="access-review">
-  <h2>Who can open what?</h2>
-  <p id="access-coverage">{{ACCESS_COVERAGE}}</p>
-  <p id="access-guide">A way in is how someone reaches data or starts an action. Check found means the code checks who is allowed to use that way in. No check found means we did not find the needed check, even if we found a login check. Could not confirm means we need more information to tell.</p>
-  <!-- For a project with access entries, replace the following paragraph with the six-column table in references/access-review.md. -->
-  <p id="access-na">Not applicable — {{ACCESS_REASON_WITH_EVIDENCE}}</p>
-  <p>This page comes from reading the code. It does not prove that the project is protected. Only a test with separate fake users on a private copy can show whether these checks work.</p>
-</section>
-
 <!-- ============ Migration phases ============ -->
 <section class="sheet" id="phases">
   <h2><span class="n">4</span>Migration phases</h2>
@@ -506,7 +467,7 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
       <div>
         <h3>Out of scope</h3>
         <ul>
-          <li>New features, and fixes for bugs noticed along the way (they are written down for you instead).</li>
+          <li>New features and bug fixes.</li>
           <li>Adding, removing or upgrading dependencies.</li>
           <li>Databases, user data, secrets and files git ignores.</li>
           <!-- repeat: anything else specific to this project -->

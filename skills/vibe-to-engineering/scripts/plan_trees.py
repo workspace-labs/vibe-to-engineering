@@ -14,9 +14,8 @@ import re
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checkpoint
 from plan_changes import PlanError, parse_changes, prefixes, project_changes, unique_fields
-from plan_important import populate
 from plan_lines import Side, folder_rows, line_part, number, project_lines
-from plan_measure import admit_project, measure_saved
+from plan_measure import admit_project, measure_saved, protected_paths, require_separate_project
 from private_names import IncompleteMapping, load_name_map
 from treeview import display_path, html_rows, html_text, inventory_summary, layout, plural
 
@@ -109,7 +108,7 @@ def allocation_rows(template, changes, after, names):
     return (template[:start] + "\n".join(rows) + template[end:]).replace("{{UNMEASURED_OUTPUTS}}", extra)
 
 
-def render_plan(found, changes, state, names=None, *, measured, important=()):
+def render_plan(found, changes, state, names=None, *, measured):
     options = dict(ignored=found.ignored, nested=found.nested,
                    state_dir=checkpoint.STATE_DIR.encode() if state else None, names=names, count_format=",d")
     before_rows = layout(sorted(found.files), **options)
@@ -121,7 +120,6 @@ def render_plan(found, changes, state, names=None, *, measured, important=()):
     old, new = project_lines(measured, changes)
     before, after = Side(old, before_rows), Side(new, after_rows)
     populated = every_file_rows(TEMPLATE.read_text(encoding="utf-8"), before_rows, projection, names, before, after)
-    populated = populate(populated, important)
     populated = allocation_rows(populated, changes, after, names)
     fields = {"FULL_TREE_BEFORE": html_rows(before_rows, projection.before),
               "FULL_TREE_AFTER": html_rows(after_rows, projection.after),
@@ -142,9 +140,7 @@ def render_plan(found, changes, state, names=None, *, measured, important=()):
 
 
 def build_plan(project, data, names=None, extra=()):
-    from important_files import important_rows
-    from read_source_files import SourceFiles, require_source_project
-    require_source_project(project)
+    require_separate_project(project)
     changes = parse_changes(data, project, names)
     reader = admit_project(project, names, extra=extra)
     with checkpoint.current_inventory_view(project) as (store, git_project):
@@ -164,11 +160,8 @@ def build_plan(project, data, names=None, extra=()):
             if result.stdout:
                 raise PlanError("a planned destination matches the project's ignore rules")
         measured = measure_saved(project, found, git_project, reader=reader, extra=extra)
-        source = SourceFiles(project, found, git_project, reader, names, extra=extra)
-        important = important_rows(source)
-        source.verify()
         return render_plan(found, changes, os.path.lexists(project / checkpoint.STATE_DIR), names,
-                           measured=measured, important=important)
+                           measured=measured)
 
 
 def main(argv=None):
@@ -184,7 +177,6 @@ def main(argv=None):
         project = checkpoint.resolve_project(args.project)
         names = load_name_map(args.name_map, project)
         data = json.loads(sys.stdin.buffer.read().decode("utf-8"), object_pairs_hook=unique_fields)
-        from read_source_files import protected_paths
         extra = protected_paths(project, names, args.protect)
         sys.stdout.buffer.write(build_plan(project, data, names, extra).encode("utf-8"))
         return 0

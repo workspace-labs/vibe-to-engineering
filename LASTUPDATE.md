@@ -1,4 +1,12 @@
-# Latest update — 2026-12-01
+# Latest update — 2026-12-04
+
+## 0.9.0-dev — Folder preparation
+
+The plan still shows both folder trees, how many lines each file and folder contains today, and the estimates after the proposed moves. The code review has been removed. A review-era plan asks its owner to make a new plan before printing or approval. Earlier plans retain their original workflow.
+
+The 11-page sample shows the scope on page 1 and the folder totals on page 6. The builder printed and inspected every page. Independent review is pending. [Validation results](TEST-EVIDENCE.md)
+
+## Earlier updates
 
 ## Source reading, Round 2 Fix 8
 

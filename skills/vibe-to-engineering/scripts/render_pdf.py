@@ -258,7 +258,9 @@ def render_plan(argv, names=None, *, project=None):
     if not html.is_file():
         print("render_pdf.py: error: plan not found: %s" % html, file=sys.stderr)
         return 2
+    from plan_sections import check_plan_form
     text = html.read_text(encoding="utf-8")
+    check_plan_form(text)
     if names:
         names.check_html(text)
     left = sorted(set(PLACEHOLDER.findall(text)))
@@ -285,9 +287,6 @@ def render_plan(argv, names=None, *, project=None):
               "file, while it prints: %s. A plan is static and self-contained — remove it; text that shows code is "
               "written with &lt; and &gt;." % ", ".join(problems[:10]), file=sys.stderr)
         return 1
-    from plan_access import check_access_form
-    from plan_manifest import check_for_print
-    text = check_for_print(html, text, check_access_form(text))
     requested_pdf = Path(argv[2])
     pdf = output_path(requested_pdf, html)
     from checkpoint import STATE_DIR, require_untracked_state
@@ -360,6 +359,7 @@ def main(argv):
         print("render_pdf.py: error: %s" % error, file=sys.stderr)
         return 1
     from checkpoint import TrackedState
+    from plan_sections import EarlierPlan
     from gitrun import Fail
     try:
         if "--name-map" in argv:
@@ -377,7 +377,7 @@ def main(argv):
             return code
         return render_plan(argv)
     except (Fail, OSError, UnicodeError, RuntimeError, ValueError) as error:
-        if "--name-map" in argv and not isinstance(error, TrackedState):
+        if "--name-map" in argv and not isinstance(error, (TrackedState, EarlierPlan)):
             error = "confidential plan refused; check the name map and plan text"
         print("render_pdf.py: error: %s" % error, file=sys.stderr)
         return 1

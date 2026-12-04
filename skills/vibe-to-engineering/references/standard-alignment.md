@@ -45,11 +45,9 @@ Do not guess from memory or silently fall back to the old criteria alone.
 3. **Map existing responsibilities.** For each proposed move or split, record the finding ID,
    target home, applicable due-at trigger and any accepted override. Preserve a healthy existing
    home. A tree mismatch alone is never a Material finding.
-4. **Keep broader work separate.** Rules about security, reliability, services, accessibility,
-   privacy, release or testing may expose real unmet duties. Report those plainly. They do not
-   authorize new features, new services, changed dependencies, changed data, bug fixes or altered
-   product behavior inside a structural migration. Keep structural corrections and the approved
-   characterization safety net in the plan; let the owner decide other work separately.
+4. **Keep the migration within scope.** Plan the structural changes and the approved
+   characterization safety net. Features, changed dependencies, changed data and bug fixes
+   stay outside the migration.
 5. **Use the same basis throughout.** For a new plan, the plan and ledger name version 1.18.0, the source commit,
    selected tree guides and project overrides. The final reviewer uses that approved basis,
    checks every changed responsibility against it and verifies the actual target tree.

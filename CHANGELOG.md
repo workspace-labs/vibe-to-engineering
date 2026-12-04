@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.9.0-dev] - 2026-12-04
+
+- Removed the access review, code findings and masked source reader because the check missed most of the planted mistakes in a blind test. Plans still show the measured files and folders before and after the proposed changes.
+
 ## [0.8.0-dev] - 2026-11-30
 
 - Mask pieces assembled by Ruby and PHP format calls in named arguments. Restrict the HTTP readability exception to complete methods, character sets and media types.
