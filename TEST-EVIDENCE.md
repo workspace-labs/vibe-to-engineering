@@ -1,5 +1,11 @@
 # Skill validation evidence
 
+## 0.9.0-dev — Round A Fix 1, 2026-12-04
+
+The fix is the direct child of `fc19c6e` titled `Preserve approval when reprinting a migration plan`. Resolve its full commit ID with `git rev-parse --verify ':/^Preserve approval when reprinting a migration plan'`. The portable selection contains 300 methods across 32 required groups on Apple Python 3.9.6 and Homebrew Python 3.12.14 and 3.15.2. The full macOS selection contains 679 methods across 76 required groups on CLT Python 3.9.6. The selections overlap.
+
+The added native test publishes and prints a current plan, records approval using its receipt, exports a separate copy and requests a standard reprint. It checks the refusal, the original PDF’s identity and bytes, the ledger bytes, the approval check and a fresh Migration Map. The existing approval command test also distinguishes an omitted receipt from an incorrect one. The dated Fix 1 delivery records the before-and-after results and the validation summaries for this commit.
+
 ## 0.9.0-dev — Round A, 2026-12-04
 
 The tested skill and tests are at `1d2d7da4abdafd52aba18a032e9ff4170c54535e`. The validation record at `c5511d2f8a33ff48c3dd360f0361c0c12a3680b9` has identical skill and test files. Each validation summary records the full revision exported for that run and its tested-input digest.

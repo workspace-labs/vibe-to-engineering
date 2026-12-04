@@ -249,14 +249,20 @@ def plan_project(requested_html):
     return requested.parent.resolve()  # standalone HTML uses its containing directory
 
 
+def same_state_file(path, standard):
+    """Recognize the standard name, including another spelling of it on a case-folding volume."""
+    return path == standard or (path.name.casefold() == standard.name.casefold()
+                                and path.exists() and standard.exists() and path.samefile(standard))
+
+
 def render_plan(argv, names=None, *, project=None, derived=False, receipts=None, name_map=None):
     """Print a public plan or a derived report; only the canonical pair can grant approval."""
     if len(argv) != 3:
         return print_document(argv, names, project=project)
     from checkpoint import STATE_DIR, require_untracked_state
-    from plan_sections import check_plan_form
+    from plan_sections import PublicFormError, check_plan_form
     from private_names import load_name_map
-    from mapledger import PLAN_PDF, current_approval
+    from mapledger import NoMatchingApproval, PLAN_PDF, check_approved_presentation, current_approval
     from planstate import (LEDGER, PLAN, PlanEntries, check_record, locked_state, pending_presentation,
                            plan_fingerprint, publish, snapshot)
 
@@ -268,7 +274,7 @@ def render_plan(argv, names=None, *, project=None, derived=False, receipts=None,
         return print_document(argv, names, project=project)
     pdf = output_path(Path(argv[2]), html)
     state_project = plan_project(argv[1])
-    canonical = html == state_project / STATE_DIR / PLAN
+    canonical = same_state_file(html, state_project / STATE_DIR / PLAN)
     if any(folder.name.casefold() == STATE_DIR for folder in pdf.parents):
         require_untracked_state(plan_project(pdf))
     if not canonical:
@@ -281,20 +287,27 @@ def render_plan(argv, names=None, *, project=None, derived=False, receipts=None,
     with locked_state(state_project) as (parent, directory):
         plan_info, source = snapshot(directory, PLAN)
         ledger_info, ledger = snapshot(directory, LEDGER)
-        paired = pdf == html.parent / PLAN_PDF
+        fingerprint = plan_fingerprint(state_project, source)
+        paired = same_state_file(pdf, state_project / STATE_DIR / PLAN_PDF)
         if paired:
             require_untracked_state(state_project)
             ignore, contents = snapshot(directory, ".gitignore")
             if contents not in (b"*", b"*\n"):
                 raise ValueError("The plan's state folder must exclude itself from Git.")
-            # Invalidate a previous receipt before checking the new form or name map.
+            # Protect an open approval before invalidating a previous draft receipt.
             if ledger and b"Plan presentation: " in ledger:
+                try:
+                    check_approved_presentation(state_project, ledger.decode("utf-8"), None, fingerprint,
+                                                require_open=True)
+                except NoMatchingApproval:
+                    pass  # A draft or a new run can still be presented for approval.
+                else:
+                    raise PublicFormError("This plan is already approved. Print a copy under a different file name.")
                 ledger = pending_presentation(ledger)
                 publish(state_project, parent, directory, {LEDGER: (ledger_info, ledger)}, ignore)
                 ledger_info, ledger = snapshot(directory, LEDGER)
         names = load_name_map(name_map, state_project) if name_map else names
         current = check_plan_form(source.decode("utf-8"))
-        fingerprint = plan_fingerprint(state_project, source)
         if not current:
             versions = PlanEntries(source.decode("utf-8")).versions
             if len(versions) != 1:

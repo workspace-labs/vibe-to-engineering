@@ -37,8 +37,17 @@ class PlanPublication(unittest.TestCase):
                                   env=dict(os.environ, V2E_BROWSER=str(self.root / "absent-browser")))
         self.assertEqual(rendered.returncode, 3, rendered.stderr)
         receipt = rendered.stdout.decode().split("Presentation receipt: ")[1].strip()
-        self.call("append-ledger", "\n## date — PLAN APPROVED v1 — PLAN ONLY\n".encode(),
-                  True, "--presentation", receipt)
+        approval = "\n## date — PLAN APPROVED v1 — PLAN ONLY\n".encode()
+        ledger = self.state / "ledger.md"
+        before = ledger.read_bytes()
+        message = self.call("append-ledger", approval, False)
+        self.assertIn(b"receipt printed with the plan", message)
+        self.assertIn(b"--presentation", message)
+        self.assertEqual(ledger.read_bytes(), before)
+        self.assertIn(b"presentation changed", self.call(
+            "append-ledger", approval, False, "--presentation", "not-the-receipt"))
+        self.assertEqual(ledger.read_bytes(), before)
+        self.call("append-ledger", approval, True, "--presentation", receipt)
         self.assertIn(b"PLAN ONLY", self.call("check-approval", ok=False))
         self.call("append-ledger", "## date — DISPOSABLE FIXTURE CONFIRMED — ready\n"
                   "Owner: this is disposable and all secrets are synthetic.\n".encode())

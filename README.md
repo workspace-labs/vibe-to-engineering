@@ -50,7 +50,9 @@ It never adds features, fixes bugs or changes dependencies, commits nothing unle
 
 ## Development status
 
-Round A, 2026-12-04. The implementation at `1d2d7da` has **300 portable tests** and **678 full macOS tests**. The validation record at `c5511d2` uses the same skill and tests. The sample plan has 11 pages. Claude’s independent review is pending. [Revisions, checks and earlier results](TEST-EVIDENCE.md)
+Round A Fix 1, 2026-12-04. The commit `Preserve approval when reprinting a migration plan`, directly after `fc19c6e`, has **300 portable tests** and **679 full macOS tests**. The added macOS test prints an approved plan again and checks that its original PDF, approval and Migration Map still work. Claude’s re-review is pending. [Revisions, checks and earlier results](TEST-EVIDENCE.md)
+
+Earlier Round A results on 2026-12-04 were 300 portable and 678 full macOS tests at `fc19c6e`. The sample plan had 11 pages.
 
 Earlier on 2026-12-04, `34b227a` passed 296 portable and 666 native tests on macOS. At `b761a61`, the 11-page sample was checked at the cover and folder table, 294 portable tests passed on Python 3.9, 3.12 and 3.15, and all 661 native tests passed on CLT Python 3.9.
 

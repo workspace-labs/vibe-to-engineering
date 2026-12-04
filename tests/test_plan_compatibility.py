@@ -187,6 +187,70 @@ class LegacyState(ScriptPath, MapFixture, unittest.TestCase):
         self.assertIn(b"presentation", result.stderr.lower())
         self.assertNotIn(b"PLAN APPROVED", self.ledger.read_bytes())
 
+    def test_standard_reprint_preserves_approved_pdf_and_map(self):
+        if not render_pdf.find_browser():
+            self.skipTest("printing the plan and map requires an installed Chrome-family browser")
+        self.write_plan(current_form=True)
+        self.write_mapping()
+        self.ledger.write_bytes(b"# Ledger\n")
+        target = self.plan.with_suffix(".pdf")
+        project = ["--project", str(self.project)]
+
+        def call(script, *args, data=b""):
+            return subprocess.run([sys.executable, "-IB", str(SKILL / "scripts" / script), *args],
+                                  input=data, capture_output=True, timeout=90)
+
+        published = call("planstate.py", *project, "plan", data=self.plan.read_bytes())
+        self.assertEqual(published.returncode, 0, published.stderr)
+        printed = call("render_pdf.py", str(self.plan), str(target))
+        self.assertEqual(printed.returncode, 0, printed.stderr)
+        receipt = printed.stdout.decode().split("Presentation receipt: ")[1].strip()
+        approved = call("planstate.py", *project, "append-ledger", "--presentation", receipt,
+                        data="## today — PLAN APPROVED v1 — DISPOSABLE FIXTURE CONFIRMED\n".encode())
+        self.assertEqual(approved.returncode, 0, approved.stderr)
+        checked = call("planstate.py", *project, "check-approval")
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        pdf_before, ledger_before = target.read_bytes(), self.ledger.read_bytes()
+        identity = target.stat()
+
+        with self.subTest("owner can print a separate copy"):
+            copy = self.base / "owner-copy.pdf"
+            exported = call("render_pdf.py", str(self.plan), str(copy))
+            self.assertEqual(exported.returncode, 0, exported.stderr)
+            self.assertTrue(copy.read_bytes().startswith(b"%PDF-"))
+            self.assertNotIn(b"Presentation receipt:", exported.stdout)
+            self.assertEqual(target.read_bytes(), pdf_before)
+            self.assertEqual(self.ledger.read_bytes(), ledger_before)
+
+        names = self.base / "names.json"
+        names.write_text('{"Synthetic private name": "private-name"}', encoding="utf-8")
+        attempts = [("standard pair", self.plan, target, []),
+                    ("confidential plan", self.plan, target, ["--name-map", str(names)])]
+        for path in (self.plan, target):
+            variant = path.with_name(path.name.swapcase())
+            if variant.is_file() and variant.samefile(path):
+                attempts.append(("equivalent spelling of " + path.suffix,
+                                 variant if path == self.plan else self.plan,
+                                 variant if path == target else target, []))
+        for description, source, dest, extra in attempts:
+            with self.subTest(description):
+                again = call("render_pdf.py", str(source), str(dest), *extra)
+                self.assertEqual(again.returncode, 1, again.stdout)
+                self.assertRegex(again.stderr.decode().lower(), r"(another|different).*name")
+                self.assertNotIn(b"Presentation receipt:", again.stdout)
+        with self.subTest("approved PDF and ledger untouched"):
+            self.assertEqual(target.stat().st_ino, identity.st_ino)
+            self.assertEqual(target.stat().st_mtime_ns, identity.st_mtime_ns)
+            self.assertEqual(target.read_bytes(), pdf_before)
+            self.assertEqual(self.ledger.read_bytes(), ledger_before)
+        with self.subTest("approval check"):
+            checked = call("planstate.py", *project, "check-approval")
+            self.assertEqual(checked.returncode, 0, checked.stderr)
+        with self.subTest("map publication"):
+            mapped = call("render_map.py", *project)
+            self.assertEqual(mapped.returncode, 0, mapped.stderr)
+            self.assertTrue(self.pdf.read_bytes().startswith(b"%PDF-"))
+
     def test_approval_follows_the_presented_pair_across_saves_failures_and_reprints(self):
         self.write_plan(current_form=True)
         plan = self.plan.read_bytes()
@@ -235,6 +299,12 @@ class LegacyState(ScriptPath, MapFixture, unittest.TestCase):
         target.write_bytes(b"%PDF-substituted")
         with self.assertRaisesRegex(planstate.Fail, "PDF changed"):
             approve(third)
+        before_failed_fenced_print = print_once()
+        planstate.run(self.project, "append-ledger", b"Owner note with an unfinished quotation:\n```text\n")
+        print_once(ok=False)
+        planstate.run(self.project, "append-ledger", b"```\n")
+        with self.assertRaisesRegex(planstate.Fail, "presentation"):
+            approve(before_failed_fenced_print)
         final = print_once()
         approve(final)
         planstate.run(self.project, "check-approval")
@@ -242,11 +312,6 @@ class LegacyState(ScriptPath, MapFixture, unittest.TestCase):
         with self.assertRaisesRegex(planstate.Fail, "PDF changed"):
             planstate.run(self.project, "check-approval")
         target.write_bytes(original)
-        planstate.run(self.project, "append-ledger", b"Owner note with an unfinished quotation:\n```text\n")
-        print_once(ok=False)
-        with self.assertRaisesRegex(planstate.Fail, "presentation"):
-            planstate.run(self.project, "check-approval")
-        planstate.run(self.project, "append-ledger", b"```\n")
         # The documented no-browser path records the HTML and ignores an older PDF.
         planstate.run(self.project, "plan", plan.replace(b"Plan version 1", b"Plan version 2"))
         html_only = print_once(fallback=True)

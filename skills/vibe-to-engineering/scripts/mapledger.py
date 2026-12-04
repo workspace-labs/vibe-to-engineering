@@ -142,8 +142,12 @@ def advance_phase(states, number, action):
     states[number] = EVENT_STATE[action]
 
 
+class NoMatchingApproval(Fail):
+    """There is no applicable approval for the requested plan or run."""
+
+
 def current_approval(ledger, version, fingerprint, *, require_open=False):
-    """Match the latest approval to these plan bytes, independently of map output."""
+    """Match the latest approval by fingerprint and, when supplied, visible version."""
     lines = ledger.splitlines()
     events = list(ledger_headings(lines))
     last = None
@@ -159,12 +163,12 @@ def current_approval(ledger, version, fingerprint, *, require_open=False):
                         if (m := PLAN_FINGERPRINT.fullmatch(row.rstrip()))]
             fingerprints[approved_version] = recorded[-1] if recorded else None
             boundary = line + 1
-    if last is None or events[last][1] != "PLAN APPROVED v" + version:
-        raise Fail("map version does not match the current approval")
-    if fingerprints[version] != fingerprint:
-        raise Fail("ledger has no matching approved plan fingerprint before the current approval")
+    if last is None or (version is not None and version != approved_version):
+        raise NoMatchingApproval("map version does not match the current approval")
+    if fingerprints[approved_version] != fingerprint:
+        raise NoMatchingApproval("ledger has no matching approved plan fingerprint before the current approval")
     if require_open and end < len(events):
-        raise Fail("the approved migration has ended; a new run requires its own approval")
+        raise NoMatchingApproval("the approved migration has ended; a new run requires its own approval")
     return lines, events, run, run_start, last, fingerprints
 
 
@@ -199,12 +203,12 @@ def check_presentation(project, lines, fingerprint, token, *, approved_line=None
             raise Fail("The presented PDF changed. Present the plan again.")
 
 
-def check_approved_presentation(project, ledger, version, fingerprint):
-    lines, events, _, _, approved, _ = current_approval(ledger, version, fingerprint)
+def check_approved_presentation(project, ledger, version, fingerprint, *, require_open=False):
+    lines, events, _, _, approved, _ = current_approval(ledger, version, fingerprint, require_open=require_open)
     line = events[approved][0]
     token = lines[line + 1] if line + 1 < len(lines) else ""
     if not token.startswith(APPROVED_PRESENTATION):
-        raise Fail("Present this plan again and record the owner's approval of that document.")
+        raise NoMatchingApproval("Present this plan again and record the owner's approval of that document.")
     check_presentation(project, lines, fingerprint, token[len(APPROVED_PRESENTATION):], approved_line=line)
 
 

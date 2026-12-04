@@ -7,6 +7,7 @@
 - Read project privacy rules before opening ordinary files. Use the four-part verdict for structural findings and ask about a documented choice that causes harm. Mail projects follow the same incidental reporting rule as other projects.
 - Record which plan was shown, check the source behind its planned moves and resume a saved checkpoint after an interruption. Older approved plans can still continue. Newly written plans need the current form and its scope statement on the cover.
 - Explain each owner decision in plain words, count retained destinations accurately on the map and put the approved scope beside the final result.
+- Keep an approved plan and its map usable when someone asks for another print. The renderer directs them to print a separate copy. Recording approval without a receipt now explains where to find it and how to supply it.
 
 ## [0.8.0-dev] - 2026-11-30
 

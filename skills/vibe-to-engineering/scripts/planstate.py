@@ -240,6 +240,8 @@ def run(project, operation, data=None, *, names=None, presentation=None):
                 parsed = PlanEntries(plan.decode("utf-8"))
                 if len(approvals) != 1 or len(parsed.versions) != 1:
                     raise Fail("Record one approval for one visible plan version.")
+                if not presentation:
+                    raise Fail("To record approval, use --presentation with the receipt printed with the plan.")
                 fingerprint = plan_fingerprint(project, plan)
                 version = next(iter(parsed.versions))
                 current_approval(data.decode("utf-8"), version, fingerprint, require_open=True)
