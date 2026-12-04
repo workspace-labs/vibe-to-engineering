@@ -168,7 +168,7 @@ class MapUpdateCases:
                 results[threading.current_thread().name] = self.renderer.render_project(project)
             except self.renderer.Fail as error:
                 results[threading.current_thread().name] = str(error)
-        with mock.patch.object(self.renderer.render_pdf, "main", side_effect=draw), redirect_stdout(StringIO()):
+        with mock.patch.object(self.renderer.render_pdf, "print_map", side_effect=draw), redirect_stdout(StringIO()):
             older = threading.Thread(target=refresh, name="older")
             newer = threading.Thread(target=refresh, name="newer")
             older.start()

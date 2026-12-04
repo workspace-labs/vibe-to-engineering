@@ -18,7 +18,7 @@ class EarlierPlan(PublicFormError):
 
 def check_form_tag(tag, attrs):
     """Check the form marker and recognize old sections even when the marker is missing."""
-    if (attrs.get("id") or "").casefold() in ("important-files", "outside-structure", "access-review"):
+    if (attrs.get("id") or "").casefold() in ("important-files", "outside-structure", "access-review", "key-notice"):
         raise EarlierPlan()
     if tag != "html":
         return False
@@ -38,15 +38,17 @@ class FormCheck(HTMLParser):
         self.scope_tail = ""
         self.ignored_element = None
         self.cover_depth = 0
+        self.cover_count = 0
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == "section":
-            if self.cover_depth:
-                self.cover_depth += 1
-            elif attrs.get("id") == "summary" and "sheet" in (attrs.get("class") or "").split():
-                self.cover_depth = 1
+            cover = attrs.get("id") == "summary" and "sheet" in (attrs.get("class") or "").split()
+            if cover:
+                self.cover_count += 1
                 self.scope_tail = ""
+            if cover or self.cover_depth:
+                self.cover_depth += 1
         if check_form_tag(tag, attrs):
             self.current_form = True
         if self.ignored_element is None and tag in ("head", "style", "script", "template"):
@@ -67,6 +69,8 @@ class FormCheck(HTMLParser):
 
     def close(self):
         super().close()
+        if self.current_form and self.cover_count > 1:
+            raise PublicFormError("This plan has more than one summary cover. Keep the cover from the current plan template.")
         if self.current_form and not self.found_scope:
             raise PublicFormError("This plan is missing the required scope sentence. "
                                   "Restore the sentence from the current plan template.")

@@ -135,9 +135,8 @@ def render_plan(found, changes, state, names=None, *, measured, identities=None,
     for name, value in fields.items():
         populated = populated.replace("{{" + name + "}}", value)
     if identities is not None:
-        # Only individually listed files can supply map ranges. Grouped folders stay grouped.
-        listed = saved_table_marks(projection)
-        records = {"files": {display_path(path, names): identities[path] for path in sorted(identities.keys() & listed)},
+        # A phase can cite an unchanged file whose inventory row is grouped under its folder.
+        records = {"files": {display_path(path, names): value for path, value in sorted(identities.items())},
                    "protected": sorted(display_path(path, names) for path in extra)}
         value = html_text(json.dumps(records, ensure_ascii=True, separators=(",", ":")))
         populated = populated.replace("<html ", '<html data-v2e-measurements="%s" ' % value, 1)

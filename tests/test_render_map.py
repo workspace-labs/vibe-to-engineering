@@ -1330,6 +1330,35 @@ class MapRenderer(MapFixture, unittest.TestCase):
             self.ledger.write_text(first_version + self.ledger.read_text())
             planstate.run(self.project, "check-approval")
 
+    def test_grouped_source_in_phase_from_cell_rechecks_approved_ranges(self):
+        with mock.patch.object(sys, "path", [str(SCRIPTS)] + sys.path), mock.patch.dict(os.environ, HOME=str(self.home)):
+            import planstate
+            import render_map
+            from test_plan_measure import forbid_file_opens
+            for index in range(100):
+                (self.project / "src" / ("kept-%03d" % index)).write_bytes(b"untouched")
+            hidden = self.project / "src/season.txt"
+            hidden.write_bytes(b"fixture grouped private contents")
+            with forbid_file_opens(hidden):
+                draft = self.measured_plan(protected=(b"src/season.txt",))
+                self.assertIn('class="grouped"><td class="path">src/</td>', draft)
+                self.assertNotIn(hashlib.sha256(b"fixture grouped private contents").hexdigest(), draft)
+                # In the completed plan the grouped source is named only in a phase's From cell.
+                source_cell = '<td class="path">src/large.py</td>'
+                plan = self.plan.read_text().replace(source_cell, '<td class="path">src/</td>')
+                self.plan.write_text(plan.replace("</article>", "<table><tr><th>From</th>" + source_cell
+                                                  + "</tr></table></article>", 1))
+                self.fingerprint_plan()
+                self.write_mapping()
+                self.write_ledger(APPROVAL, "DISPOSABLE FIXTURE CONFIRMED")
+                planstate.run(self.project, "check-approval")
+                with mock.patch.object(render_map.render_pdf, "print_map", side_effect=MapPortable.fake_pdf), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(render_map.render_project(self.project), 0)
+                (self.project / "src/large.py").write_bytes(b"# modified\n" * 20)
+                with self.assertRaisesRegex(ValueError, "src/large.py.*Phase 1, src/flow.py"):
+                    planstate.run(self.project, "check-approval")
+
     def test_source_recheck_respects_declared_secret_and_new_alias(self):
         with mock.patch.object(sys, "path", [str(SCRIPTS)] + sys.path), mock.patch.dict(os.environ, HOME=str(self.home)):
             import planstate

@@ -27,7 +27,7 @@ class ScriptPath:
 
 @unittest.skipUnless(sys.platform == "darwin", "native approval and checkpoint publication require macOS")
 class LegacyState(ScriptPath, MapFixture, unittest.TestCase):
-    def exercise_current_plan(self, replacement, *, valid):
+    def exercise_current_plan(self, replacement, *, valid, refusal=None):
         self.write_plan(current_form=True)
         document = self.plan.read_text(encoding="utf-8")
         self.assertEqual(document.count(SCOPE_SENTENCE), 1)
@@ -70,8 +70,8 @@ class LegacyState(ScriptPath, MapFixture, unittest.TestCase):
                         self.assertEqual(done.returncode, 0, done.stderr)
                     else:
                         self.assertEqual(done.returncode, 1, done.stderr)
-                        self.assertIn(b"This plan is missing the required scope sentence. "
-                                      b"Restore the sentence from the current plan template.", done.stderr)
+                        self.assertIn(refusal or (b"This plan is missing the required scope sentence. "
+                                                  b"Restore the sentence from the current plan template."), done.stderr)
                         self.assertNotIn(b"Traceback", done.stderr)
                         self.assertEqual(self.ledger.read_bytes(), previous_ledger)
                         for path in (output, self.html, self.pdf, self.approved_copy()):
@@ -128,6 +128,11 @@ class LegacyState(ScriptPath, MapFixture, unittest.TestCase):
     def test_current_scope_must_be_inside_the_template_cover(self):
         self.exercise_current_plan('</section><section class="sheet" id="different"><p>' +
                                    SCOPE_SENTENCE + '</p>', valid=False)
+
+        # A second element claiming to be the cover cannot supply the missing sentence.
+        self.exercise_current_plan('</section><section class="sheet" id="summary"><p>' +
+                                   SCOPE_SENTENCE + '</p>', valid=False,
+                                   refusal=b"This plan has more than one summary cover.")
 
     def test_new_unmarked_plan_cannot_be_published_printed_or_newly_approved(self):
         # Remove both identifiers, as in the original finding. A historical approval
@@ -256,7 +261,7 @@ class LegacyState(ScriptPath, MapFixture, unittest.TestCase):
                     for section in ("access-review", "important-files", "outside-structure")]
         unmarked += [base.replace("</body>", f'<{tag} id="{section}"></{tag}></body>')
                      for tag, section in (("div", "important-files"), ("SECTION", "Access-Review"),
-                                          ("article", "OUTSIDE-STRUCTURE"))]
+                                          ("article", "OUTSIDE-STRUCTURE"), ("div", "KeY-NoTiCe"))]
         for retired in marked + unmarked:
             self.plan.write_text(retired, encoding="utf-8")
             self.fingerprint_plan()
