@@ -9,27 +9,32 @@ HEADER = "| Decision | Observed facts (alternatives separated by commas) | Actio
 
 
 def decision_rows(text):
-    following = text.split(HEADER + "\n", 1)
-    if len(following) != 2:
+    tables = text.split(HEADER + "\n")[1:]
+    if not tables:
         raise ValueError("workflow decision table missing")
     rows = {}
-    for line in following[1].splitlines()[1:]:
-        if not line.startswith("|"):
-            break
-        decision, observed, action, instruction = (cell.strip() for cell in line.strip("|").split("|"))
-        for fact in observed.split(", "):
-            key = (decision, fact)
-            if not fact or not action or key in rows:
-                raise ValueError("missing or ambiguous workflow decision")
-            rows[key] = action, instruction
+    for table in tables:
+        for line in table.splitlines()[1:]:
+            if not line.startswith("|"):
+                break
+            decision, observed, action, instruction = (cell.strip() for cell in line.strip("|").split("|"))
+            for fact in observed.split(", "):
+                key = (decision, fact)
+                if not fact or not action or key in rows:
+                    raise ValueError("missing or ambiguous workflow decision")
+                rows[key] = action, instruction
     return rows
 
 
 class Decisions(unittest.TestCase):
     def setUp(self):
         self.skill = SKILL.read_text(encoding="utf-8")
-        self.assertTrue(HEADER in self.skill, "workflow decision table missing")
-        self.rows = decision_rows(self.skill)
+        refs = SKILL.parent / "references"
+        self.plan = (refs / "migration-plan.md").read_text(encoding="utf-8")
+        self.recovery = (refs / "recovery.md").read_text(encoding="utf-8")
+        self.checks = (refs / "supported-checks.md").read_text(encoding="utf-8")
+        self.instructions = "\n".join((self.skill, self.plan, self.recovery, self.checks))
+        self.rows = decision_rows(self.instructions)
 
     def expect(self, decision, action, *facts):
         for fact in facts:
@@ -57,11 +62,13 @@ class Decisions(unittest.TestCase):
 
     def test_inspection_classifies_inputs_before_any_broad_read(self):
         inspect = self.skill.split("## 1. INSPECT (read-only)", 1)[1].split("## 2.", 1)[0]
-        first = inspect.strip().split("\n\n", 1)[0]
+        self.assertIn("Before any content read, follow the privacy rules under Start here", inspect)
+        start = self.skill.split("## Start here, every time", 1)[1].split("2. **Resume", 1)[0]
+        self.assertLess(start.index("Open the first question"), start.index("privacy instructions first"))
         for rule in ("privacy instructions first", "Never batch a rules read with a content read",
                      "names and sizes only or ask", "out of tool output"):
             with self.subTest(rule=rule):
-                self.assertIn(rule, first)
+                self.assertIn(rule, start)
 
     def test_ledger_tree_abstraction_and_final_outcomes(self):
         self.expect("Resume", "Wait at next gate", "phase completed")
@@ -82,7 +89,7 @@ class Decisions(unittest.TestCase):
         self.expect("Correction count", "Keep count", "new session", "different failure reason",
                     "RETRY MIGRATION of same phase", "revision leaves this phase's approach unchanged")
         self.expect("Correction count", "Record reset for this phase", "approved revision changes this phase's approach")
-        section = self.skill.split("## 8. When something breaks", 1)[1].split("## 9.", 1)[0]
+        section = self.recovery.split("## 8. When something breaks", 1)[1].split("## 9.", 1)[0]
         for text in ("current run and phase", "CORRECT failed: <failed-label>", "count each distinct attempt once",
                      "Corrections failed: n of 2", "Corrections reset: phase <n> — v<version> — <changed approach>",
                      "match each CORRECT approval with its failed result", "name the missing evidence and wait",
@@ -96,18 +103,18 @@ class Decisions(unittest.TestCase):
                     "wrapper 1", "wrapper 2", "wrapper 3", "missing record", "invalid record", "status mismatch")
         self.expect("Baseline check", "Record FAIL and continue", "wrapper 0 and nonzero child exit",
                     "wrapper 0 and child signal")
-        self.assertIn("### Running a check batch", self.skill)
-        section = self.skill.split("### Running a check batch", 1)[1].split("\n\n", 2)[1]
+        self.assertIn("### Running a check batch", self.checks)
+        section = self.checks.split("### Running a check batch", 1)[1].split("\n\n", 2)[1]
         for text in ("one check at a time", "emission.read_result(stderr)", "actual wrapper exit status",
                      "submit no further checks", "each remaining check", "N/A — NOT RUN", "never counts as a pass"):
             with self.subTest(instruction=text):
                 self.assertIn(text, section)
-        link = "](#running-a-check-batch)"
+        link = "](supported-checks.md#running-a-check-batch)"
         for start, end in (("## 6. CREATE", "## 7."), ("## 7. PHASE", "## 8."),
                            ("6. Do exactly the available transition", "**Restoring is never automatic."),
                            ("**Restoring is never automatic.", "## 9."), ("## 9. FINAL", "## Always")):
             with self.subTest(step=start):
-                self.assertIn(link, self.skill.split(start, 1)[1].split(end, 1)[0])
+                self.assertIn(link, self.recovery.split(start, 1)[1].split(end, 1)[0])
 
     def test_unreviewed_directive_changes_require_reconciliation(self):
         # Exact owner-facing instructions constrain the neighboring action label. This
@@ -147,7 +154,7 @@ class Decisions(unittest.TestCase):
             '- for every abstraction you propose,': "23fb23a265c1503977cb73018d2719dd19922bced7ed21053f232a3f6a51ab51",
         }.items():
             with self.subTest(directive=prefix):
-                lines = [line for line in self.skill.splitlines() if line.startswith(prefix)]
+                lines = [line for line in self.instructions.splitlines() if line.startswith(prefix)]
                 self.assertEqual(len(lines), 1)
                 self.assertEqual(hashlib.sha256(lines[0].encode("utf-8")).hexdigest(), digest,
                                  "reconcile the full directive with its workflow decision")
@@ -156,7 +163,7 @@ class Decisions(unittest.TestCase):
         action = ("Phase boundary", "blanket permission")
         original = self.rows[action][1]
         alternative = "Wait at each phase boundary for the owner to approve the next step."
-        self.assertEqual(decision_rows(self.skill.replace(original, alternative))[action], ("Wait", alternative))
-        duplicate = self.skill.replace("| Approval | question,", "| Approval | silence, question,")
+        self.assertEqual(decision_rows(self.instructions.replace(original, alternative))[action], ("Wait", alternative))
+        duplicate = self.instructions.replace("| Approval | question,", "| Approval | silence, question,")
         with self.assertRaisesRegex(ValueError, "ambiguous"):
             decision_rows(duplicate)

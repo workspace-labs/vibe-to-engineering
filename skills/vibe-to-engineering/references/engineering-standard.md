@@ -168,7 +168,7 @@ Each criterion gives what good looks like, the evidence of a problem, what is no
 
   A future need is not a reason by itself: a second backend, platform or caller that does not exist yet does not count (§22 and the bundled data-state rule). Extensibility counts only through reason 5 or a concrete C15 roadmap item that exposes a structural gap today.
 - **Problem evidence in the current project:** layers that only pass calls through; interfaces with a single implementation and none of the reasons above shown; factories, managers or services created for appearance; deep folder nesting around a handful of files; a home-made framework inside the application. Excess structure is ad-hoc structure too, so it is a finding.
-- **For your own target design:** never add any of these. Apply C16 to every folder and abstraction you propose, and record the case for each abstraction as SKILL.md section 3 asks.
+- **For your own target design:** never add any of these. Apply C16 to every folder and abstraction you propose, and record the case for each abstraction as [the design stage](migration-plan.md#3-design-target-architecture-read-only) asks.
 
 ## 4. Severity and the verdict rule
 

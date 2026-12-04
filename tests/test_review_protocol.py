@@ -8,13 +8,16 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "vibe-to-engineering" / "SKILL.md"
 
 
+RECOVERY = SKILL.parent / "references" / "recovery.md"
+
+
 class ReviewProtocol(unittest.TestCase):
     def test_resume_reconciles_saved_checkpoints_before_repeating_a_step(self):
         skill = SKILL.read_text(encoding="utf-8")
         reference = (SKILL.parent / "references" / "recovery.md").read_text(encoding="utf-8")
         start = skill.split("2. **Resume if a migration exists.**")[1].split("3. Otherwise")[0]
-        baseline = skill.split("## 6. CREATE + VERIFY BACKUP")[1].split("## 7.")[0]
-        phase = skill.split("## 7. PHASE n")[1].split("## 8.")[0]
+        baseline = reference.split("## 6. CREATE + VERIFY BACKUP")[1].split("## 7.")[0]
+        phase = reference.split("## 7. PHASE n")[1].split("## 8.")[0]
         for entry in (start, baseline, phase):
             self.assertIn("recovery.md#resume-a-published-checkpoint", entry)
         steps = reference.split("### Resume a published checkpoint")[1].split("## 4.")[0]
@@ -25,7 +28,7 @@ class ReviewProtocol(unittest.TestCase):
                 self.assertIn(required, steps)
 
     def test_status_three_restore_names_the_exceptions_and_stops(self):
-        section = SKILL.read_text(encoding="utf-8").split("**Restoring is never automatic.**", 1)[1].split("## 9.", 1)[0]
+        section = RECOVERY.read_text(encoding="utf-8").split("**Restoring is never automatic.**", 1)[1].split("## 9.", 1)[0]
         forms = re.findall(r"```\nRESTORED <label>\n(.+?)\n```", section, re.S)
         self.assertEqual(len(forms), 2)
         clean, exceptions = forms
@@ -42,7 +45,7 @@ class ReviewProtocol(unittest.TestCase):
                     self.assertIn(line, filled)
 
     def test_final_reports_identify_the_actual_checker_in_both_routes(self):
-        section = SKILL.read_text(encoding="utf-8").split("## 9. FINAL REVIEW", 1)[1].split("## Always", 1)[0]
+        section = RECOVERY.read_text(encoding="utf-8").split("## 9. FINAL REVIEW", 1)[1].split("## Always", 1)[0]
         rows = dict(re.findall(r"(?m)^\s*\| ([^|]+) \| `(Review: [^`]+)` \|", section))
         self.assertEqual(set(rows), {"A separate reviewer", "The builder alone"})
         for role, reviewer in (("A separate reviewer", "Reviewer B"), ("The builder alone", "Builder A")):
@@ -61,10 +64,12 @@ class ReviewProtocol(unittest.TestCase):
         self.assertIn("every final report", section)
         self.assertIn("builder self-check", (ROOT / "README.md").read_text(encoding="utf-8").lower())
 
-    def handover_from(self, section):
-        link = "references/migration-plan.md#hand-the-work-back"
+    def handover_from(self, section, source=SKILL):
+        link = "migration-plan.md#hand-the-work-back"
+        if source == SKILL:
+            link = "references/" + link
         self.assertIn(link, section, "this outcome must lead to the handover")
-        guide = (SKILL.parent / link.split("#")[0]).read_text(encoding="utf-8")
+        guide = (source.parent / link.split("#")[0]).read_text(encoding="utf-8")
         self.assertIn("### Hand the work back", guide)
         handover = guide.split("### Hand the work back", 1)[1].split("\n## ", 1)[0]
         for requirement in ("every original finding ID", "including minor ones", "what is resolved",
@@ -76,10 +81,9 @@ class ReviewProtocol(unittest.TestCase):
         return dict(re.findall(r"(?m)^\| ([^|]+?) \| ([^|]+?) \|$", handover))
 
     def test_handover_after_completion_with_an_accepted_gap(self):
-        skill = SKILL.read_text(encoding="utf-8")
-        completed = skill.split("## 9. FINAL REVIEW", 1)[1].split("## Always", 1)[0]
+        completed = RECOVERY.read_text(encoding="utf-8").split("## 9. FINAL REVIEW", 1)[1].split("## Always", 1)[0]
         self.assertIn("COMPLETE WITH ACCEPTED VERIFICATION GAPS", completed)
-        answers = self.handover_from(completed)
+        answers = self.handover_from(completed, RECOVERY)
         # A resolved owner for CSV formatting allows the format change. An accepted
         # printer gap cannot also clear the separately requested printed output.
         self.assertEqual(answers["The layout allows the work and the evidence settles each previous blocker"],

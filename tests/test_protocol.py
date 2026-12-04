@@ -16,8 +16,11 @@ SKILL = Path(os.environ.get("V2E_SKILL_MD", SKILL_DIR / "SKILL.md"))
 
 class Protocol(unittest.TestCase):
     def setUp(self):
-        self.text = SKILL.read_text(encoding="utf-8")
+        self.entry = SKILL.read_text(encoding="utf-8")
         self.plan = (SKILL_DIR / "references" / "migration-plan.md").read_text(encoding="utf-8")
+        self.recovery = (SKILL_DIR / "references" / "recovery.md").read_text(encoding="utf-8")
+        self.checks = (SKILL_DIR / "references" / "supported-checks.md").read_text(encoding="utf-8")
+        self.text = "\n".join((self.entry, self.plan, self.recovery, self.checks))
         self.template = (SKILL_DIR / "assets" / "plan-template.html").read_text(encoding="utf-8")
 
     def test_browser_and_electron_safety_net_requires_state_local_fixtures_and_repeatability(self):
@@ -38,9 +41,9 @@ class Protocol(unittest.TestCase):
                 self.assertIn(requirement, rules)
 
     def test_plan_only_confirmation_and_enrollment_at_every_entry_point(self):
-        resume = self.text.split("2. **Resume", 1)[1].split("**Conventions.", 1)[0]
-        backup = self.text.split("## 6. CREATE + VERIFY BACKUP", 1)[1].split("Before step 1", 1)[0]
-        approval = self.text.split("Give the owner a concrete next reply", 1)[1].split("## 6.", 1)[0]
+        resume = self.entry.split("2. **Resume", 1)[1].split("**Conventions.", 1)[0]
+        backup = self.recovery.split("## 6. CREATE + VERIFY BACKUP", 1)[1].split("Before step 1", 1)[0]
+        approval = self.plan.split("Give the owner a concrete next reply", 1)[1].split("## 6.", 1)[0]
         reference = (SKILL_DIR / "references" / "standard-alignment.md").read_text()
         for name, instructions in (("README", (ROOT / "README.md").read_text()),
                                    ("standard router", reference), ("plan guide", self.plan),
@@ -53,7 +56,7 @@ class Protocol(unittest.TestCase):
             self.assertIn("synthetic", section)
             self.assertIn("disposable", section)
         self.assertIn("check-approval", backup)
-        self.assertIn("check-approval", self.text.split("## 7. PHASE n", 1)[1].split("Add `PHASE", 1)[0])
+        self.assertIn("check-approval", self.recovery.split("## 7. PHASE n", 1)[1].split("Add `PHASE", 1)[0])
         self.assertIn("display-only failure", self.text)
         self.assertIn("fingerprint stops backup", self.text)
 
@@ -104,7 +107,7 @@ class Protocol(unittest.TestCase):
         self.assertIn("none of the reasons above shown", problem)
         self.assertNotIn("no boundary or testing reason", problem)
 
-        design = self.text.split("## 3. DESIGN TARGET ARCHITECTURE (read-only)", 1)[1].split("\n## ", 1)[0]
+        design = self.plan.split("## 3. DESIGN TARGET ARCHITECTURE (read-only)", 1)[1].split("\n## ", 1)[0]
         for words in ("however small", "the C16 reason it meets", "the concrete evidence",
                       "why the simpler alternative falls short"):
             self.assertIn(words, design)
@@ -147,8 +150,8 @@ class Protocol(unittest.TestCase):
             self.assertIn(words, self.text)
 
     def test_inspection_and_baseline_use_guarded_git_reads(self):
-        inspect = self.text.split("## 1. INSPECT (read-only)")[1].split("\n## ")[0]
-        baseline = self.text.split("## 6. CREATE + VERIFY BACKUP")[1].split("\n## ")[0]
+        inspect = self.entry.split("## 1. INSPECT (read-only)")[1].split("\n## ")[0]
+        baseline = self.recovery.split("## 6. CREATE + VERIFY BACKUP")[1].split("\n## ")[0]
         for words in ("checkpoint.py tree --current", "checkpoint.is_git_project(project)",
                       "nested.refuse_partial_clone", "gitrun.git", "committed objects",
                       "--no-ext-diff --no-textconv --no-show-signature",
@@ -159,11 +162,11 @@ class Protocol(unittest.TestCase):
         self.assertNotIn("git --no-optional-locks", inspect + baseline)
 
     def test_runner_enrollment_requires_human_typed_approval(self):
-        gates = self.text.split("## Human gates", 1)[1].split("\n## ", 1)[0]
+        gates = self.entry.split("## Human gates", 1)[1].split("\n## ", 1)[0]
         checks = (SKILL_DIR / "references" / "supported-checks.md").read_text(encoding="utf-8")
         self.assertIn("| Enrollment |", gates)
         approval = "not typed, not piped, not through stdin by any means"
-        self.assertIn(approval, self.text)
+        self.assertIn(approval, self.checks.split("## Running checks", 1)[1])
         self.assertIn(approval, checks)
 
     def test_no_migration_verdict_keeps_the_human_option_open(self):
@@ -175,9 +178,9 @@ class Protocol(unittest.TestCase):
         self.assertIn("not acted on unless the human asks", severity)
 
     def test_full_plan_trees_and_final_evidence_are_part_of_the_workflow(self):
-        plan_step = self.text.split("## 4. CREATE MIGRATION PLAN", 1)[1].split("## 5.", 1)[0]
-        final_step = self.text.split("## 9. FINAL REVIEW", 1)[1].split("## Always", 1)[0]
-        files = self.text.split("## Files written in the project", 1)[1].split("## The checkpoint tool", 1)[0]
+        plan_step = self.plan.split("## 4. CREATE MIGRATION PLAN", 1)[1].split("## 5.", 1)[0]
+        final_step = self.recovery.split("## 9. FINAL REVIEW", 1)[1].split("## Always", 1)[0]
+        files = self.plan.split("## Files written in the project", 1)[1].split("## The checkpoint tool", 1)[0]
         for instructions in (plan_step, self.plan):
             self.assertIn("plan_trees.py --project", instructions)
         for title in ("Full tree: before", "Full tree: after"):
@@ -191,9 +194,9 @@ class Protocol(unittest.TestCase):
 
     def test_checkpoint_comparisons_report_their_limits(self):
         limit = "does not prove the absence of reads, remote writes or temporary changes"
-        restored = self.text.split("```\nRESTORED <label>\n", 1)[1].split("\n```", 1)[0]
+        restored = self.recovery.split("```\nRESTORED <label>\n", 1)[1].split("\n```", 1)[0]
         self.assertIn(f"Limit: the comparison covers local file states; it {limit}", restored.splitlines())
-        report = self.text.partition("\nFollow the outcome with")[2].split("\n\n", 1)[0]
+        report = self.recovery.partition("\nFollow the outcome with")[2].split("\n\n", 1)[0]
         self.assertIn(limit, report)
 
     def test_refused_real_env_stays_outside_the_migration(self):
@@ -202,11 +205,11 @@ class Protocol(unittest.TestCase):
         self.assertIn("throwaway data with `--env`", boundary)
 
     def test_approval_without_disposable_confirmation_stays_plan_only(self):
-        status = self.text.split("**Development status", 1)[1].split("\n\n", 1)[0]
+        status = self.entry.split("**Development status", 1)[1].split("\n\n", 1)[0]
         for text in ("INSPECT, DIAGNOSE and DESIGN", "real project",
                      "plan HTML, PDF and ledger", "disposable projects with synthetic secrets"):
             self.assertIn(text, status)
-        gate = self.text.split("## 5. GENERATE PDF, then stop", 1)[1].split("\n## 6.", 1)[0]
+        gate = self.plan.split("## 5. GENERATE PDF, then stop", 1)[1].split("\n## 6.", 1)[0]
         self.assertIn("explicit statement that this project is disposable", gate)
         self.assertIn("Approving a plan is not that statement.", gate)
         self.assertIn("`PLAN ONLY`", gate)
@@ -214,7 +217,7 @@ class Protocol(unittest.TestCase):
         self.assertIn("the human explicitly confirmed this project is disposable", self.text)
 
     def test_owner_decision_opens_with_what_the_answer_does(self):
-        gates = self.text.split("## Human gates", 1)[1].split("**ONE APPROVAL", 1)[0]
+        gates = self.entry.split("## Human gates", 1)[1].split("**ONE APPROVAL", 1)[0]
         self.assertIn("the first sentence of the entire reply", gates)
         self.assertIn("before any status heading", gates)
         cover = self.template.split('class="authorize">', 1)[1].split("</div>", 1)[0]
@@ -255,7 +258,7 @@ class Protocol(unittest.TestCase):
             self.assertIn(text, self.plan)
 
     def test_map_uses_approval_and_ledger_and_preserves_the_protocol_gate(self):
-        rule = self.text.split("## The migration map\n", 1)[1].split("\n## ", 1)[0]
+        rule = self.plan.split("## The migration map\n", 1)[1].split("\n## ", 1)[0]
         rule = " ".join(rule.split())
         for text in ("## <UTC time> — PLAN APPROVED v<version> — <state>",
                      "migration-map.json", "render_map.py --project <project>",
@@ -264,9 +267,9 @@ class Protocol(unittest.TestCase):
                      "RESTORED <label>", "MIGRATION STOPPED", "Map: NOT UPDATED — <reason>",
                      "The ledger governs", "never counts as approval", "continue to the protocol's own gate"):
             self.assertIn(text, rule)
-        backup = self.text.split("## 6. CREATE + VERIFY BACKUP", 1)[1].split("\n## ", 1)[0]
+        backup = self.recovery.split("## 6. CREATE + VERIFY BACKUP", 1)[1].split("\n## ", 1)[0]
         self.assertIn("The migration map", backup)
-        phase = self.text.split("## 7. PHASE n", 1)[1].split("\n## ", 1)[0]
+        phase = self.recovery.split("## 7. PHASE n", 1)[1].split("\n## ", 1)[0]
         self.assertIn("The migration map", phase)
 
 

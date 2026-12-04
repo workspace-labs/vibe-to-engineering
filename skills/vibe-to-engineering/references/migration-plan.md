@@ -13,6 +13,8 @@ For confidential paths, follow the owner-held name map in SKILL.md under “Star
 5. Filling the template and rendering the PDF
 6. Revising an approved plan
 
+Workflow stages: [design](#3-design-target-architecture-read-only), [write](#4-create-migration-plan), [print and present](#5-generate-pdf-then-stop), then [make the approved map](#the-migration-map). The numbered guide sections above describe the plan; stage numbers refer to the skill’s workflow.
+
 ## 1. Designing the target architecture
 
 Start from what the project is, never from a template.
@@ -100,9 +102,9 @@ Every warning has one state, recorded in the ledger:
 
 The human answers an open warning in one of two ways, and they are not the same. **Add the check:** before the baseline this is a plan revision (section 6) that puts the covering check into the plan — in the safety-net phase when it has to be written — and the warning stays open until that check runs and passes. At a later gate, a check that already exists runs under that one approval; one that must be written is a corrective phase. **Accept the gap:** the warning becomes accepted. Authorizing a check never accepts the gap, and accepting the gap never authorizes a check.
 
-A covering check that runs and fails closes nothing: the warning stays open. At the baseline the human may still approve continuing under "no new failures"; if their approval also speaks to the warning, it becomes accepted and the check stays a visible approved baseline failure (SKILL.md, section 6). If it does not, ask.
+A covering check that runs and fails closes nothing: the warning stays open. At the baseline the human may still approve continuing under "no new failures"; if their approval also speaks to the warning, it becomes accepted and the check stays a visible approved baseline failure ([the baseline stage](recovery.md#6-create--verify-backup)). If it does not, ask.
 
-Every phase report, a failed one and a `RESTORED` report included, carries one `Verification Warning` line per open or accepted warning. A migration with an accepted warning finishes as `COMPLETE WITH ACCEPTED VERIFICATION GAPS` — or, when approved baseline failures remain as well, as `COMPLETE WITH APPROVED BASELINE FAILURES` with its `Not verified` lines — never as ALL GREEN (SKILL.md, sections 7, 8 and 9).
+Every phase report, a failed one and a `RESTORED` report included, carries one `Verification Warning` line per open or accepted warning. A migration with an accepted warning finishes as `COMPLETE WITH ACCEPTED VERIFICATION GAPS` — or, when approved baseline failures remain as well, as `COMPLETE WITH APPROVED BASELINE FAILURES` with its `Not verified` lines — never as ALL GREEN (see [phases](recovery.md#7-phase-n--one-per-approval), [restores](recovery.md#8-when-something-breaks) and [final review](recovery.md#9-final-review)).
 
 **Thin safety net?** If the tests do not cover the behavior the migration touches, the plan starts with a safety-net phase: characterization checks that record today's behavior (outputs for sample inputs, responses of key routes, rendered text) and compare against it after every phase. Keep them in `.vibe-to-engineering/checks/` unless the human wants them added to the project's own tests.
 
@@ -154,9 +156,9 @@ The plan is written for the project's owner, who may not be a developer: plain l
 7. **Verification and recovery** — the checks and what a pass means; how the backup and checkpoints work; what happens on a failure; that a restore needs approval.
 8. **What will not change** — the behavior and external contracts that stay as they are; what is out of scope (features, bug fixes, dependencies, data).
 9. **Risks** — each with likelihood, impact and mitigation.
-10. **Approval** — plan version and date, what approval authorizes, how to approve. Approval alone records the plan and generates its map. On entry and resume, section 6’s `check-approval` must match the active approval and confirm the owner has identified a disposable project with synthetic secrets. Runner enrollment requires a separate human decision.
+10. **Approval** — plan version and date, what approval authorizes, how to approve. Approval alone records the plan and generates its map. On entry and resume, [the backup stage’s](recovery.md#6-create--verify-backup) `check-approval` must match the active approval and confirm the owner has identified a disposable project with synthetic secrets. Runner enrollment requires a separate human decision.
 
-The two trees on the overview page are plain text in the checkpoint tool's tree format, without its title line and closing count lines, trimmed to the depth that shows the change — at most about 30 lines per tree on the overview page (`checkpoint.py tree --depth 2` shortens one). They keep the lines `tree` marks — files git ignores, nested repositories and the skill's own folder — so the plan itself shows what the migration never touches; when there are many, one marked line per folder is enough, because section 5 lists every file. The page never hides a line that does not fit; it spills visibly, which is one more reason to look at the PDF. In the current tree, mark what moves or disappears (`→ moves`, `✗ removed`); in the target tree, mark what is new (`+ new`).
+The two trees on the overview page are plain text in the checkpoint tool's tree format, without its title line and closing count lines, trimmed to the depth that shows the change — at most about 30 lines per tree on the overview page (`checkpoint.py tree --depth 2` shortens one). They keep the lines `tree` marks — files git ignores, nested repositories and the skill's own folder — so the plan itself shows what the migration never touches; when there are many, one marked line per folder is enough, because item 5, **Every file: before → after**, lists every file. The page never hides a line that does not fit; it spills visibly, which is one more reason to look at the PDF. In the current tree, mark what moves or disappears (`→ moves`, `✗ removed`); in the target tree, mark what is new (`+ new`).
 
 ## 5. Filling the template and rendering the PDF
 
@@ -188,12 +190,160 @@ The two trees on the overview page are plain text in the checkpoint tool's tree 
 
    Write the descriptions beside the generated numbers. Changes to a path, operation or estimate require a fresh run of the helper before approval. The lowest estimates add up to the low end of the total. The highest estimates add up to its high end. When a total affects the owner’s decision, show one worked example from the actual rows and identify any unknown amounts. The cover names possible largest files. Folder change includes subfolders and reads “uncertain” when the estimate allows more than one outcome. Large counts use commas to separate thousands. A range of changes reads, for example, “-25 to +30”. If the migration uses an unchanged grouped file as a source for a mapped file, put its exact public path in a phase’s **From** path cell so the map can verify it. Reconcile the summary, overview and phase allocations with the file rows. To revise a path or action, correct the change list and regenerate. The before tree is measured and the after tree is planned. Only the overview uses the shortened trees.
 
-   Use section 4’s `planstate.py` with `plan` for the complete HTML, `append-ledger` for each ledger addition and `map-data` for the approved map input. It publishes into the locked state directory and maintains its self-ignore file. Stop on any refusal.
+   Use [the planning stage’s](#4-create-migration-plan) `planstate.py` with `plan` for the complete HTML, `append-ledger` for each ledger addition and `map-data` for the approved map input. It publishes into the locked state directory and maintains its self-ignore file. Stop on any refusal.
 2. Replace every `{{PLACEHOLDER}}`. Repeat the rows and blocks marked "repeat" as often as needed and delete unused ones. Escape `&`, `<` and `>` in inserted text. Text that really contains two braces is written `&#123;&#123;`.
 3. Keep the file static and self-contained: no scripts or event handlers, and no external stylesheets, fonts or images. The file begins with the template's `<!DOCTYPE html>` line, with nothing but ordinary spaces before it. The renderer refuses leftover placeholders, scripts, external resources and anything before the doctype, blocks every network lookup while it prints, and prints nothing when the browser reports the plan against its content security policy.
 4. Render: `/usr/bin/python3 -IB <skill>/scripts/render_pdf.py <html> <pdf>`. It looks for Chrome, Chromium, Edge or Brave, in their installation folders, including Playwright's browser cache. To select a different trusted browser, set `V2E_BROWSER` to its absolute installation path outside the project. Put the plan under the project's `.vibe-to-engineering/` folder; a standalone HTML file uses its own containing directory as the project. It prints under a content security policy — the browser runs no script and loads nothing but images written into the plan — and refuses any `<meta>` line besides the template's two.
-5. The renderer rejects an input/output collision and unsafe destination links. It renders beside the destination and replaces an existing PDF only after a successful browser exit and validation; a failure leaves the previous PDF intact. Use the standard plan filenames in the state folder for the copy the owner will approve. Keep its printed presentation receipt. Show the resulting PDF, or the HTML only if the browser was unavailable (exit 3). Check that the scope sentence is on the cover and that the summary agrees with it. A print failure may leave an earlier PDF on disk. Retry before showing anything. Pass the saved receipt with the owner’s approval as described in SKILL.md section 5 and The migration map. Standalone prints and historical reprints are exports.
+5. The renderer rejects an input/output collision and unsafe destination links. It renders beside the destination and replaces an existing PDF only after a successful browser exit and validation; a failure leaves the previous PDF intact. Use the standard plan filenames in the state folder for the copy the owner will approve. Keep its printed presentation receipt. Show the resulting PDF, or the HTML only if the browser was unavailable (exit 3). Check that the scope sentence is on the cover and that the summary agrees with it. A print failure may leave an earlier PDF on disk. Retry before showing anything. Pass the saved receipt with the owner’s approval as described in [the print stage](#5-generate-pdf-then-stop) and [The migration map](#the-migration-map). Standalone prints and historical reprints are exports.
 
 ## 6. Revising an approved plan
 
 A revision gets a new version number in the plan, a new PDF, a new fingerprint and a new approval. Record in the ledger what changed and why. Completed phases stay completed; the revision covers what remains.
+
+## 3. DESIGN TARGET ARCHITECTURE (read-only)
+
+Read [Designing the target architecture](#1-designing-the-target-architecture) and use the same standard version, layout map and selected
+project-type tree as DIAGNOSE. Design the target for this project only:
+
+- derive it from the responsibilities you found, the stack's conventions and the project's size;
+- explain each proposed home using the shared layout's due-at trigger, or the accepted project
+  rule that takes precedence; the example trees are guidance, never a scaffold to copy wholesale;
+- give every folder in the target tree a one-line responsibility — if you cannot write one, the folder should not exist;
+- trace every structural change to a finding ID;
+- keep every external contract working;
+- add no layer, abstraction, framework, dependency or empty folder that the findings do not require;
+- for every abstraction you propose, however small, record its case as a row in Key decisions: the finding ID, the C16 reason it meets, the concrete evidence, and why the simpler alternative falls short;
+- prefer moving and splitting existing code over rewriting it.
+
+Produce the CURRENT TREE, the TARGET TREE and the reason for each major decision, including the simpler alternative you rejected. Then account for every file: one before → after row per file of the project — what happens to it, what it holds today and afterwards — including every file the migration never touches, and who owns each job (database access, settings, routes, UI, tests…) before and after. Together the rows must cover every file `checkpoint.py tree --current` counts (a folder row counts its files). Measure every file that can be counted. Use bundled §7 to decide which files need a review of their jobs, as described in [the plan document rules](#4-the-plan-document).
+
+Use the generated first-page totals, file rows and folder table. They show measured lines before and estimated lines after. For every new file, show its source file and exact line ranges
+from the current file, finding ID, and why the file exists. Mark the evidence `exact` when the ranges
+were read from the current file. Use `not yet exact` only when the boundary cannot be known before
+the split and say why in the row. Show this evidence before the owner approves. Preserve the
+inspection limits on secrets and report any totals that could not be measured safely.
+
+| Decision | Observed facts (alternatives separated by commas) | Action | Instructions |
+|---|---|---|---|
+| Abstraction | simpler alternative unexamined | Withhold abstraction | Complete the C16 comparison in [the design stage](#3-design-target-architecture-read-only) before proposing it. |
+| Abstraction | evidenced C16 reason and simpler alternative insufficient | Record decision | Record the trade-off and the finding that justifies it. |
+
+## 4. CREATE MIGRATION PLAN
+
+Cut the migration into phases with [the phase rules](#2-cutting-phases): one objective per phase, the application works at the end of every phase, moves are kept apart from logic edits, remnants are removed last, and the documentation phase ends every plan — it leaves a short record of the new structure and the reasons for it inside the project, in the form the project already uses, and the plan shows its exact text. Leave it out only when the human declines it ("no docs"). Each phase states its objective, finding IDs, exact changes (old path → new path; what is split into what), files in scope, expected tree afterwards, verification and risks.
+
+Define the checks that prove the application still works — build, type check, tests and a smoke run of the real entry point — and what counts as a pass. If the project lacks the checks to prove its behavior is preserved, the first phase adds a safety net of characterization checks; that phase is part of the plan the human approves. When a result you rely on is old, or no check exercises what the plan changes the way it is really used, write a `VERIFICATION WARNING` ([verification rules](#3-verification-proving-behavior-is-preserved)) instead of calling it verified. Approving the plan does not accept an open warning unless the human's approval says so — ask. The human answers each open warning in one of two ways, and they are different: **add the check** — a plan revision that puts the covering check into the plan (new version, new fingerprint, approved again), after which the warning stays open until that check runs and passes; or **accept the gap** — recorded in the ledger in their words, and the behavior stays unverified.
+
+Pass each project-declared private file and each file still awaiting classification as `--protect PUBLIC_PATH` when measuring. Preserve the generated measurement attribute on the HTML element when filling the plan. Prepare the explicit changes in public path labels, then supply the JSON array on stdin to `/usr/bin/python3 -IB <skill>/scripts/plan_trees.py --project <project>`. It returns the template with both full trees, project totals, folder totals and matching file rows with line counts. Fill the descriptions, source evidence and other narrative fields in memory as described in [the template instructions](#5-filling-the-template-and-rendering-the-pdf). Supply its complete UTF-8 bytes on standard input to `/usr/bin/python3 -IB <skill>/scripts/planstate.py --project <project> plan`. Before writing any private record, the tools check the project’s Git index for the entire state folder. If an entry is already tracked, stop and ask the owner to decide how to handle its tracking or whether to use a clean copy. Never stage, untrack or rewrite history on the owner’s behalf. The state publisher holds the directory lock, checks owner, type, links and identity and creates the self-ignore file before publishing the plan. Use `append-ledger` on that command for every new ledger entry, and `map-data` for the approved map input. Never copy a template onto a project file, edit a record in place, or redirect the shell to a project destination. The state folder is the only place written before approval.
+
+## 5. GENERATE PDF, then stop
+
+```
+/usr/bin/python3 -IB <skill>/scripts/render_pdf.py <project>/.vibe-to-engineering/Engineering-Migration-Plan.html <project>/.vibe-to-engineering/Engineering-Migration-Plan.pdf
+```
+
+Look at the result — open it or render its pages as images — and make sure the totals, file counts, evidence rows and CURRENT → MIGRATION → TARGET page are readable. If no browser is found (exit 3), show the saved HTML and tell the owner that this is the copy they are approving. An old PDF may still be on disk. Any other print failure stops presentation.
+
+Keep the `Presentation receipt` printed by the renderer with the copy you showed. The renderer records that receipt, the HTML fingerprint and the PDF fingerprint (or HTML-only mode) in the ledger. Check the first page for the scope sentence and read its summary before sharing it. Record the plan version, engineering standard version,
+source commit, selected tree guides and project-specific overrides too. They are part of the approved
+plan; changing the standard or target later needs a plan revision, not an automatic upgrade.
+
+Report where the project is now, the problem, the proposed folders and the work in each phase. If work was paused, name it and say whether it can proceed on the project as it stands today. Give the path to the PDF, or to the HTML when no browser was available. Open the approval request with “Approving this version lets me make your map.” For a project the human explicitly confirms is disposable and uses synthetic secrets, approval also covers the verified backup and Phase 1. End with:
+
+```
+AWAITING HUMAN APPROVAL
+```
+
+Give the owner a concrete next reply, for example `approve plan v1`. Explicit approval of the
+currently presented version is enough; exact wording is not a password. A request for changes
+revises the plan and returns to this gate. Silence, an unanswered question or an earlier general
+"go" cannot approve a plan first presented afterwards.
+
+Before [the backup stage](recovery.md#6-create--verify-backup), require the human's explicit statement that this project is disposable.
+Approving a plan is not that statement. Without it, record the approval, make the map as described
+in [The migration map](migration-plan.md#the-migration-map), report `PLAN ONLY`, and stop. Apply this gate when
+resuming too. All backup, baseline checks, runner enrollment and migration work remain limited to
+disposable projects with synthetic secrets.
+
+| When an answer is needed | First sentence to adapt |
+|---|---|
+| Plan approval or revision | “Approving this version lets me make your map.” / “If you approve the revised plan, I’ll use these new file moves.” |
+
+## The migration map
+
+Match `plan_version` to the visible `Plan version <version>` label. The canonical render writes `Plan fingerprint: <hash>` using the same Git object identity as `git hash-object --no-filters`. A historical unmarked plan must already have a matching approval and fingerprint before this version can reprint or resume it. A new plan must keep the current template marker and its cover.
+
+When the owner approves, pass the receipt you kept from the presentation to `planstate.py --project <project> append-ledger --presentation <receipt>`. Before approval, a re-save, another presentation, a failed reprint or a changed PDF makes the old receipt unusable. Show a fresh presentation and ask again. During an approved migration, print extra copies under a different PDF name. If you re-save the approved plan or its PDF changes, publish and present the next plan version before recording a new approval. Supply `## <UTC time> — PLAN APPROVED v<version> — <state>`
+and quote the human's approval under it. Use `PLAN ONLY` as the state when the disposable-project
+gate is unmet. Record this approval once for the version. Write `migration-map.json` from the approved
+plan and apply [the planning stage’s state-path checks](#4-create-migration-plan) before writing. Use these fields:
+
+- `schema` is `1`, `plan_version` is the approved version as a string, `plan_fingerprint` is the
+  `/usr/bin/git hash-object --no-filters` of the plan HTML, and `project` is the project name.
+  Use only ASCII letters, digits, periods, underscores and hyphens in the plan version.
+- `sources` lists old files with `path`, measured `lines`, and `parts` with a unique `id`, `label`,
+  `from` and `to`. Inclusive part ranges cover the entire source in order without overlap or gaps.
+  Every part connects to a mapped file. Each source path must appear in a path cell in the plan.
+  Check the ordinary source files behind the approved ranges before saving the baseline and before starting each phase. Keep the approved measurements for work that has already started.
+- `phases` lists every approved phase in order with its `number`, `title` and `files`. Match the
+  plan's `Phase N — title` headings. Each mapped file has a project-relative `path` matching a path
+  cell in the plan, estimated `lines_low` and `lines_high`, and a `from` list of objects with a
+  `part` ID and an `exact` boolean. Every mapped file needs a row in the plan's
+  **Why each new file exists** table (`id="new-files"`), including a file that keeps its path
+  but receives code. Include every path in that table exactly once on the map. Begin its visible Reason cell with
+  `Phase <number> / <low>–<high> lines` (one count for an exact estimate on the current form), then a line break and the reason. The renderer checks
+  both bounds and the owning phase against this approved row. Write exactly
+  `exact` in the evidence cell when all
+  links for the file are exact. When any link is provisional, write `not yet exact: <reason>`
+  with a nonempty reason. For a file created from scratch, put exactly `none` in the old-lines
+  cell, use `exact` for evidence, and leave `from` empty. Every new file with old lines needs
+  at least one source link.
+  Use `<source path>: <range>[, <range>][; <source path>: <range>[, <range>]]` in its old-lines
+  cell. Each range is `<from>-<to>` or `part of <from>-<to>`, with a hyphen or en dash between
+  the bounds. Use listed sources and stay within their line counts. With `exact` evidence, use
+  plain ranges that equal the linked parts for each source after merging overlapping or adjacent
+  ranges. With `not yet exact` evidence, each exact link must fit inside a plain range and each
+  inexact link must overlap a `part of` range from the same source. Every named range must overlap
+  a linked part from its source.
+
+Run `/usr/bin/python3 -IB <skill>/scripts/render_map.py --project <project>` and show `Migration-Map.pdf`.
+It is separate from the plan PDF and has an HTML copy, `Migration-Map.html`. Then continue only
+as the disposable-project gate allows. Keep the input tied to this approval until another
+plan version is approved. The renderer saves each approved map once as
+`approved-map-v<version>.json` in the first run, then `approved-map-r<run>-v<version>.json` in
+each subsequent run. A refresh requires the latest approval in the ledger. A legacy plan
+whose rows omit phase allocations can refresh its matching archived map with a visible
+unverified label. If it has no matching archive, present a revised plan for approval.
+During an interrupted refresh, `Migration-Map.pending.zip` contains both formats from one
+complete render. The next refresh repairs the public PDF before printing again, using the
+PDF digest in the published HTML. A mismatched recovery PDF is refused. The digest checks
+that the files belong together; it cannot authenticate state rewritten by someone able to
+replace both the published HTML and the pending archive. When a
+revision includes a completed phase, carry forward its number, title and file paths from
+the map version in effect when it completed.
+
+Refresh the map after appending `PHASE n STARTED`, after each `PHASE n COMPLETE` or `PHASE n FAILED`
+report, and after recording `RESTORED <label>`, `MIGRATION STOPPED` or the final outcome. Use those events
+in the ledger's heading format below. The ledger governs every state. The map never counts as approval or adds work.
+For a display-only failure, report `Map: NOT UPDATED — <reason>` and continue to the protocol's own gate. A disagreement about the active approval, version or fingerprint stops backup, baseline checks and migration until resolved. Use [the backup stage’s](recovery.md#6-create--verify-backup) independent `check-approval` even when the display is unavailable.
+
+## Files written in the project
+
+```
+<project>/.vibe-to-engineering/          self-ignoring private state; publication refuses indexed state
+├── .gitignore                           the single line: *
+├── Engineering-Migration-Plan.html      the plan: its one source of truth
+├── Engineering-Migration-Plan.pdf       what the human reads and approves
+├── ledger.md                            append-only record: approvals (quoted), baseline, phases, failures, restores
+├── migration-map.json                   sources and phases from the approved plan
+├── approved-map-v<version>.json          first run’s write-once map data; later runs use approved-map-r<run>-v<version>.json
+├── Migration-Map.html                    the ledger-backed map
+├── Migration-Map.pdf                     the map the human reads
+├── Migration-Evidence.html              measured final tree, folder counts and recorded outcome
+├── Migration-Evidence.pdf               printable copy of that evidence
+├── .verified-final                      receipt for the verified final checkpoint
+├── evidence/                            check output (secret values masked), trees and diffs, one folder per step
+└── checkpoints.git/                     the recovery store (a separate git store; the project's own repository is only read)
+```
+
+Ledger entries are appended, never edited. Each starts with a heading `## <UTC time> — <EVENT> — <state it leaves>`, for example `## 2026-09-23 14:30 UTC — PHASE 2 COMPLETE — AWAITING HUMAN APPROVAL`, so the last heading always says where the migration stands.

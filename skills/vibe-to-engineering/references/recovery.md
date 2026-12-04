@@ -12,6 +12,8 @@ This skill remains in development. The bundled command currently permits executi
 4. Platforms
 5. Investigating a break
 
+Workflow stages: [backup](#6-create--verify-backup), [each phase](#7-phase-n--one-per-approval), [breaks and restores](#8-when-something-breaks), [final review](#9-final-review). See also [the checkpoint commands](#the-checkpoint-tool).
+
 ## 1. The recovery contract
 
 Every implementation of the checkpoint tool must guarantee all of these. The conformance tests in the skill's source repository (`tests/test_checkpoint.py`) check each one.
@@ -89,7 +91,7 @@ If the reserved recovery directory remains after an interruption, preserve it an
 
 ### Resume a published checkpoint
 
-After the store was published normally, an interruption can leave the ledger one step behind. First confirm the active plan approval and disposable project under section 6 of the skill. Use `checkpoint.py list` and the ledger to identify the exact label expected for the current run, approved version and step. A label from an earlier run, revision or attempt cannot finish this one. If the timing, approval or identity is unclear, stop and explain what cannot be matched.
+After the store was published normally, an interruption can leave the ledger one step behind. First confirm the active plan approval and disposable project under [the backup stage](#6-create--verify-backup). Use `checkpoint.py list` and the ledger to identify the exact label expected for the current run, approved version and step. A label from an earlier run, revision or attempt cannot finish this one. If the timing, approval or identity is unclear, stop and explain what cannot be matched.
 
 - **Verify the saved copy.** Never create an existing label again or substitute a different name. Verify each saved copy with `checkpoint.py verify <label>`. Compare today's files to the latest expected copy with `checkpoint.py diff <label>`. Both checks must exit 0. If either fails or any file differs, stop before writing a completion entry or changing files. Open the reply with the choice the owner can make, for example “You can keep these files where they are, or ask me to show you a revised move for [file].” Then show the discrepancy. Use that order for a disagreement about the phase or its checks as well.
 - **Baseline.** When `00-baseline` exists but its entry is missing, record the verified original checkpoint and resume at the first missing baseline check or decision. Keep the actual counts and outstanding warnings. If the checks already produced `00-baseline-checked`, verify both saved copies, compare today's files against the checked label, and compare the two labels against the recorded changes caused by the approved checks. An unexplained difference or missing evidence stops recovery. Never take a fresh baseline over changed files.
@@ -114,3 +116,234 @@ Run the full suite on macOS with the required reader-matrix dependencies. Target
 4. Tie the failure to specific changes. To test an idea, `extract` the last good checkpoint (or the failed one) into an empty scratch folder outside the project and try it there. If the scratch copy needs installed dependencies, point it at the project's own dependency folder; installing anything needs the human's approval.
 5. Narrow it down: with many changes, apply half of them to a scratch copy of the last good checkpoint, check, and repeat on the half that fails.
 6. Never undo changes in the project to investigate. Undoing is a restore, and a restore is the human's decision.
+
+## 6. CREATE + VERIFY BACKUP
+
+Before backup, baseline checks or Phase 1, require the owner’s explicit confirmation of a disposable project with synthetic secrets. Record their words under this version’s approval with state `DISPOSABLE FIXTURE CONFIRMED`, or append a `DISPOSABLE FIXTURE CONFIRMED` event after that approval when confirmation comes later. For older approvals, quote the owner’s existing confirmation if available. Otherwise remain at `PLAN ONLY`. Run `/usr/bin/python3 -IB <skill>/scripts/planstate.py --project <project> check-approval` on entry and resume. A refusal stops execution: the active run, visible version and current plan fingerprint must match. Runner enrollment is a separate decision by the human. Read [the recovery contract](#1-the-recovery-contract).
+
+Follow [The migration map](migration-plan.md#the-migration-map) at plan approval before proceeding.
+
+If the approved line ranges come from a file whose contents have changed, show which source, destination and phase are affected. Remeasure, present the revised plan and wait for approval before saving the baseline or starting the affected work.
+
+Before step 1, the ledger holds an answer for every verification warning the plan presented: the covering check is in the approved plan version, or the owner accepted the gap. If one has no answer, create nothing: ask, and end with `AWAITING HUMAN APPROVAL`. A covering check that runs in step 3 and passes closes its warning; record that. One that fails is a failed check (step 5) and leaves its warning open.
+
+On resume, first [reconcile any saved baseline or checked baseline](recovery.md#resume-a-published-checkpoint). Continue at the first unfinished step.
+
+1. `checkpoint.py create 00-baseline`, then `checkpoint.py verify 00-baseline`. If either fails, stop: no migration without a verified recovery point. `create` refuses, for example, while a folder cannot be read or a nested repository holds uncommitted work; report what it names — resolving it is the human's decision.
+2. Record the time and checkpoint name in the ledger. If the project uses Git, record its branch and commit using the guarded committed-object reads in INSPECT. Record the number of uncommitted changes only if it is independently established without Git reading working-tree content. Otherwise write `uncommitted-change count: not safely established`. The verified checkpoint preserves the covered files, including covered uncommitted work.
+3. Run the plan's checks once through `evidence.py` as described in [Running a check batch](supported-checks.md#running-a-check-batch). The wrapper saves masked output in `.vibe-to-engineering/evidence/00-baseline/`. Record the results with numbers (tests found, passed, failed, skipped).
+4. If running the checks changed project files (`checkpoint.py diff 00-baseline`, ignored files it reports `changed` included), record which files and create `00-baseline-checked`. Files the checks rewrite by themselves are not unplanned changes in later phases.
+5. Stop if any check failed. Also stop if the checks cannot prove the application works, unless the plan begins with a safety-net phase that adds exactly that proof. When you stop, report the baseline, ask whether to continue with "no new failures" as the bar or to fix it separately first, and end with `AWAITING HUMAN APPROVAL`. If the human approves continuing, record in the ledger every check that fails at the baseline, with its numbers: these are the approved baseline failures, and they stay visible to the end (sections 7 and 9).
+   When a failing check is the covering check of a verification warning, the stop report names that warning beside it and says that continuing leaves the behavior both unverified and failing today. Continuing then needs the human's words on the warning as well. With them, the check is an approved baseline failure and its warning is accepted, recorded as `ACCEPTED BY OWNER — covering check fails at the baseline`: the phase that changes that behavior may start. Without them the warning stays open and blocks that phase — ask. Report what the owner actually decided. While the warning is open, every report shows the check's real `FAIL` with its numbers and `Verification Warning: OPEN`. Only after the owner's explicit acceptance do reports show `Verification Warning: ACCEPTED BY OWNER`, and only then does the final outcome carry a `Not verified` line for it, beside the check's `Still failing` line. Write `FAIL — no new failures` only for a later run that matches the approved baseline failure; the baseline run itself is `FAIL`. Only a later fresh pass of that check closes the warning.
+6. If everything passed, start Phase 1 — the plan approval covers it.
+
+| When an answer is needed | First sentence to adapt |
+|---|---|
+| Permission to try the moves | “To try moving files, I need a copy you can throw away, with made-up keys and no real data.” |
+| A check fails or leaves something untested | “You can pause here, or let the moves continue with [actual problem] still present.” / “You can ask for a check of [behavior], or continue knowing it hasn’t been checked.” |
+
+| Decision | Observed facts (alternatives separated by commas) | Action | Instructions |
+|---|---|---|---|
+| Baseline check | wrapper 0 and nonzero child exit, wrapper 0 and child signal | Record FAIL and continue | Complete the baseline under [Running a check batch](supported-checks.md#running-a-check-batch). |
+
+## 7. PHASE n — one per approval
+
+On entry or resume, run section 6’s `check-approval` before changing files. Before starting, confirm all of these; if one fails, stop and report:
+
+- the human explicitly confirmed this project is disposable and it uses synthetic secrets;
+- the plan's fingerprint equals the approved one (otherwise the plan changed and needs approval again);
+- the bundled standard version and source commit still match the plan (otherwise stop and propose
+  a revision; never silently substitute a newer installed standard);
+- the project equals the last checkpoint — `checkpoint.py diff <last>` reports no changes (otherwise someone changed it while you waited: show the changes and ask);
+- no open `VERIFICATION WARNING` names behavior this phase changes (otherwise ask: close it with the check, or accept the gap — [verification rules](migration-plan.md#3-verification-proving-behavior-is-preserved));
+- the human approved this phase (for Phase 1: the plan approval).
+
+The comparison with the last checkpoint above is for a phase about to start. When the ledger already says `PHASE n STARTED`, [reconcile the phase checkpoint](recovery.md#resume-a-published-checkpoint) first. Never start the same work again because its completion entry is missing.
+
+Add `PHASE n STARTED` to the ledger, then:
+
+1. State the phase's scope in a few lines.
+2. Make only this phase's planned changes, then update every reference to what it moved or renamed: imports, paths in configuration, scripts, build files, CI, documentation.
+3. Run the plan's checks through `evidence.py` (into `evidence/NN-phase-n/`) using [Running a check batch](supported-checks.md#running-a-check-batch) and compare them with the baseline: everything that passed then passes now, the number of tests is not lower, and the smoke run behaves the same. A check that still fails under an approved "no new failures" bar is reported as `FAIL — no new failures (<numbers>; the same failures as the approved baseline)`, never as PASS.
+4. Architecture check: `checkpoint.py diff <last>` shows exactly the phase's planned changes and their reference updates — nothing else — it reports no ignored file or nested repository `gone` and no ignored file `changed` or `unknown` (apart from files the checks rewrite, recorded at the baseline), and no unintended live reference to an old path remains in project source, configuration or maintained documentation. Exclude migration records, checkpoint contents, git history, generated output and explicitly approved permanent compatibility paths from this reference check. A changed ignored file is a break like a gone one: no checkpoint can bring back what it held — and an `unknown` one (a checkpoint from an older tool that cannot vouch for its contents) is treated the same, because nothing says it kept them.
+5. Record in the ledger what changed (with the diff summary), every check with its numbers, and where the evidence is.
+6. `checkpoint.py create NN-phase-n`, then `checkpoint.py verify NN-phase-n`.
+7. Report and stop:
+
+```
+PHASE n COMPLETE
+Build: PASS
+Tests: PASS (212 passed, 0 failed; baseline 212)
+Architecture Check: PASS
+Recovery Checkpoint: CREATED (02-phase-2)
+NEXT: Phase n+1 — <title>
+AWAITING HUMAN APPROVAL
+```
+
+While any verification warning is open or accepted, add one line for each, above `Recovery Checkpoint`: `Verification Warning: OPEN — <what is not covered>` or `Verification Warning: ACCEPTED BY OWNER — <what is not covered>`. Passing checks never remove such a line; only a fresh run of the check that covers the behavior does. A warning first seen in this phase is OPEN.
+
+After the last phase, write `NEXT: Final review`. Follow the block with a few plain-language lines: what changed and what stayed the same.
+
+Follow [The migration map](migration-plan.md#the-migration-map) to refresh it as the ledger changes.
+
+**The only fix allowed inside a phase:** while doing steps 2 and 3, you may use the build, type checker and tests to find references you missed, and fix exactly those — the error names a path or name this phase changed, and the fix points it at the new one. Anything else is a break.
+
+| When an answer is needed | First sentence to adapt |
+|---|---|
+| Next phase, corrective phase or final review | “Your yes lets me [move these particular files / draw up this repair / check the finished folders].” |
+
+## 8. When something breaks
+
+A break is: a failure that is not a missed reference to this phase's own change; a failure you cannot explain; a fix that would change behavior, touch a file outside the phase's scope, alter a test's expectations, skip or delete a test, loosen a check, or need a restore; the same check still failing after two rounds of reference fixes; or a phase found half-done when resuming.
+
+1. Stop changing the project.
+2. Choose an unused failed-state label with the current run prefix, phase and attempt number (for example `r2-failed-02-phase-2-attempt-1`); increment the attempt for every new break, including a failed CORRECT. `checkpoint.py list` confirms it is unused. `checkpoint.py create <failed-label>` — keep the failed state and record its actual label in the ledger.
+   When an approved CORRECT fails, append `CORRECT failed: <failed-label>` to its failure entry. For the current run and phase, count each distinct attempt once from the ledger. In older entries, match each CORRECT approval with its failed result. If the count is unclear, report it as unknown, name the missing evidence and wait before offering CORRECT. The initial phase failure does not count. Only an approved plan revision changing this phase's approach resets the count: append `Corrections reset: phase <n> — v<version> — <changed approach>` under that approval and count subsequent failures. A new reason, a restore or a RETRY MIGRATION of the same phase keeps the count.
+3. `checkpoint.py diff <last-good> <failed-label>` — everything that changed since the last known-good checkpoint; use that same actual label in every report and investigation command.
+4. Find the root cause: read the failure output and tie it to specific changes in the diff. If a child check failed and the batch reached its end normally, re-run the failing check once to investigate repeatability. A stopped batch goes straight to its [report](supported-checks.md#running-a-check-batch). Test ideas in a scratch copy (`checkpoint.py extract <label> <empty folder outside the project>`), never by undoing things in the project.
+5. Report and stop:
+
+```
+PHASE n FAILED
+Failing check: <command>
+Observed failure: <exact excerpt; full output in evidence/…>
+Changes since last good checkpoint (<label>): <list>
+Root cause: <cause> | NOT ESTABLISHED — <what was ruled out>
+Corrections failed: n of 2
+Proposed action: <recommend one available action and name the checkpoint for RESTORE>
+AWAITING HUMAN APPROVAL
+```
+
+   Open and accepted verification warnings appear in this block too, one `Verification Warning:` line each, above `Proposed action`. A failure neither closes nor accepts a warning.
+
+   Show the ledger count. Below two failures, a supported in-scope CORRECT, RESTORE or STOP may be proposed. Once two have failed, do not offer or start another CORRECT. Recommend STOP or RESTORE of the named last-good checkpoint and wait for the human's decision.
+
+6. Do exactly the available transition the human chose ([Stop, restore, correct, retry](../SKILL.md#stop-restore-correct-retry)) and record it in the ledger. After a CORRECT, repeat the phase verification using [Running a check batch](supported-checks.md#running-a-check-batch). The architecture check counts the approved correction as planned. A RESTORE never completes the phase, and nothing moves on after it without a RETRY MIGRATION approval.
+
+**Restoring is never automatic.** `checkpoint.py restore <label>` only shows what it would change. Run it with `--apply` only after the human approves that restore. Before it changes anything, it saves the current state as a new checkpoint and proves that this checkpoint and `<label>` both come back byte for byte; it refuses, changing nothing, when either does not, or when the restore would overwrite or remove something no checkpoint holds (files git ignores, nested repositories, a folder holding them). Report a refusal as it is and stop. After a restore, run `checkpoint.py diff <label>` and the plan's checks under [Running a check batch](supported-checks.md#running-a-check-batch), then choose the matching form and stop:
+
+```
+RESTORED <label>
+Restore: VERIFIED — checkpoint.py diff <label> reports no changes
+Pre-restore checkpoint: <actual saved label, or none created when no covered files needed rewriting>
+Limit: the comparison covers local file states; it does not prove the absence of reads, remote writes or temporary changes
+Checks: <results, compared with those recorded for <label>>
+Phase n: NOT COMPLETE — its changes were undone
+AWAITING HUMAN APPROVAL
+```
+
+Verification warnings that are still open or accepted appear in this block too, one `Verification Warning:` line each, above `Phase n: NOT COMPLETE`. A restore neither closes nor accepts a warning, and listing one is not an approval to retry.
+
+Use the preceding form only when both `restore --apply` and the independent `diff` exit 0 and the required checks support the result. If either exits 3, use the following form even when no covered file needed rewriting. Use the actual paths and classifications from the comparison. Keep each open or accepted verification warning in this report. If the tool reports an operational failure after rewriting, report the incomplete operation and its recovery checkpoint separately.
+
+```
+RESTORED <label>
+Restore: EXCEPTIONS REMAIN
+Covered files: <what the independent diff found>
+Differences: <each changed or missing ignored file or nested repository, or none reported>
+Unknown: <each item whose earlier contents cannot be compared, or none reported>
+Pre-restore checkpoint: <actual saved label, or none created>
+Limit: the comparison covers local file states; it does not prove the absence of reads, remote writes or temporary changes
+Checks: <actual results and any outstanding checks>
+Phase n: NOT COMPLETE
+AWAITING HUMAN APPROVAL
+```
+
+| When an answer is needed | First sentence to adapt |
+|---|---|
+| A move failed | “Stopping leaves the files as they are, restoring puts the covered files back to [saved point], and approving [specific repair] lets me try it and check again.” Offer only the choices still available. |
+| After restoring or correcting | “Your yes lets me try [named phase] from [saved point / current files].” |
+
+| Decision | Observed facts (alternatives separated by commas) | Action | Instructions |
+|---|---|---|---|
+| CORRECT | 0 failed attempts, 1 failed attempt | Offer an in-scope correction | Propose it only when the evidence supports it. Wait for approval. |
+| CORRECT | 2 or more failed attempts | Recommend STOP or named RESTORE and wait | Leave the failed state in place until the human decides. |
+| Correction count | new session, different failure reason, RETRY MIGRATION of same phase, revision leaves this phase's approach unchanged | Keep count | Read the phase's ledger history in section 8. |
+| Correction count | approved revision changes this phase's approach | Record reset for this phase | Name the approved version and what changed. |
+
+## 9. FINAL REVIEW
+
+When the owner must decide, use the first-sentence rule under [Human gates](../SKILL.md#human-gates) and the examples for [a corrective phase](#7-phase-n--one-per-approval) or [a check that leaves something untested](#6-create--verify-backup).
+
+After the human approves it, use [Running a check batch](supported-checks.md#running-a-check-batch) for the review's checks:
+
+1. **Identify the reviewer.** When a separate agent is available, give it only the approved plan and the project. It reads, runs the checks and makes the comparison below. If the builder is the only agent available, redo INSPECT from scratch before reading your own phase notes. Record who built the migration and who actually performed the review.
+
+   Include this sentence in every final report: “vibe prepares your folders. It does not check your code for mistakes or security problems.”
+
+   Include the applicable line with every final report, including a blocked review. Replace the names and checks with the actual record.
+
+   | Who performed the review | Line to include |
+   |---|---|
+   | A separate reviewer | `Review: INDEPENDENT — built by <builder>; reviewed by <reviewer>; checked: <actual checks>` |
+   | The builder alone | `Review: BUILDER SELF-CHECK — built and checked by <builder>; independent review pending; checked: <actual checks>` |
+
+2. Compare the APPROVED TARGET TREE with the ACTUAL FINAL TREE (`checkpoint.py tree --current`), marked lines included — an ignored file or nested repository that moved or disappeared is a difference too. Every difference must be covered by an approved plan revision; anything else is a finding.
+3. Verify: responsibility boundaries and dependency direction as designed; no dependency added or removed unless planned (compare the manifests and lockfiles with `00-baseline`); the build; the tests (none fewer than at the baseline, no new failures); the smoke run behaves as at the baseline; every ignored file and nested repository of `00-baseline` still there and unchanged, apart from files the checks rewrite (`checkpoint.py diff 00-baseline` reports none `gone` or `changed`); no migration remnants (unintended live references to old paths, temporary shims not meant to stay, empty folders, backup or scratch files, migration notes left in code); documentation that describes the structure matches it — above all the record the documentation phase wrote: every folder and file it names exists and holds what it says, and a mismatch is a finding. If the human declined the record, say that the project holds none.
+4. Review the final folder structure: reload [standard alignment](standard-alignment.md)
+   and `references/engineering-standard.md`, using the approved plan's standard version, tree and
+   overrides. Check the same applicable placement and boundary rules used to design the target. Confirm each file-size review decision against the finished files and their actual jobs.
+   A Material structural finding that the migration left or introduced blocks completion. Report
+   unrelated unmet standard duties separately; do not expand the approved migration to implement them.
+5. Blocking findings: report them and propose a corrective phase as a plan revision — new version, new PDF, new fingerprint ([revising an approved plan](migration-plan.md#6-revising-an-approved-plan)) — and end with `AWAITING HUMAN APPROVAL`.
+6. Verification warnings come before the final checkpoint. If one is open, create no checkpoint: report it, ask the human to authorize its covering check or to accept the gap, and end with `AWAITING HUMAN APPROVAL`. On resume, continue at this step: run an authorized check that already exists through `evidence.py` — a pass closes the warning, a failure is a blocking finding (step 5) — or record the acceptance in the ledger. A check that must first be written is a corrective phase (step 5). That approval authorizes this one answer, nothing else.
+7. No blocking finding and no open warning: `checkpoint.py create NN-final` and `checkpoint.py verify NN-final` — once, after every warning is closed or accepted. If a session was interrupted after the checkpoint and before the outcome was recorded, `checkpoint.py list` shows `NN-final`: never create it again; verify it, confirm `checkpoint.py diff NN-final` reports no changes, and go on. Then report exactly one outcome and record it in the ledger:
+
+```
+VIBE-TO-ENGINEERING — ALL GREEN
+```
+
+only when every check the plan requires ran in this review and passed — no check fails, whatever was approved at the baseline. Otherwise, when the migration is complete but checks approved as failing at the baseline still fail:
+
+```
+VIBE-TO-ENGINEERING — COMPLETE WITH APPROVED BASELINE FAILURES
+Still failing (approved at the baseline): <check> — <numbers now> (baseline: <numbers>)
+```
+
+with one `Still failing` line per such check. Never shorten it to ALL GREEN, and never present those checks as passing.
+
+ALL GREEN also needs every verification warning closed by a fresh run of its check. An open warning gets no outcome and no final checkpoint (step 6). When the human accepted a gap and every required check passed, the outcome is:
+
+```
+VIBE-TO-ENGINEERING — COMPLETE WITH ACCEPTED VERIFICATION GAPS
+Not verified (accepted by the owner): <behavior> — <the check that would close it>
+```
+
+with one `Not verified` line per accepted warning. When approved baseline failures remain as well, both exceptions are reported, under the baseline-failures heading:
+
+```
+VIBE-TO-ENGINEERING — COMPLETE WITH APPROVED BASELINE FAILURES
+Still failing (approved at the baseline): <check> — <numbers now> (baseline: <numbers>)
+Not verified (accepted by the owner): <behavior> — <the check that would close it>
+```
+
+Never leave out either kind of line. An accepted gap is never ALL GREEN, however many checks pass.
+
+Follow the outcome with the before and after trees (every file, as `tree` prints them), the plan's two tables — every file before → after, and who owns each job — as they actually came out, so the human can compare them with the approved plan line by line, the checks compared with the baseline, and the checkpoint list. Tell the human where the project's own record of its structure is (or that they declined one), that `.vibe-to-engineering/` holds the plan, ledger, evidence and checkpoints, and that keeping or deleting it is their decision — the record in the project stays either way. Wherever you report a checkpoint or fingerprint comparison as evidence that data is safe, add the limit sentence: the comparison covers local file states and does not prove the absence of reads, remote writes or temporary changes. No commits were made unless they asked for them.
+
+For every completion, [hand the work back](migration-plan.md#hand-the-work-back).
+
+In the final outcome entry, record `Baseline checkpoint: <actual label>` and `Final checkpoint: <actual label>` on separate lines, keeping the run prefix and all exception details. Then run `/usr/bin/python3 -IB <skill>/scripts/migration_evidence.py --project <project>` with the same private name map if supplied. The evidence page compares the stored baseline and verified final checkpoint. Its on-disk check requires the final checkpoint’s file identities and metadata to match, so even a timestamp-only change can prevent publication. Older baselines work; final checkpoints made before this evidence mechanism lack that proof. On a print failure, share the evidence HTML and the reported `Evidence page: NOT CREATED — <reason>`. Keep the recorded outcome and approved plan intact.
+
+| Decision | Observed facts (alternatives separated by commas) | Action | Instructions |
+|---|---|---|---|
+| Final review | all required checks passed and warnings closed | ALL GREEN | Use the section 9 evidence and report format. |
+| Final review | approved baseline failures only, approved failures and accepted gaps | COMPLETE WITH APPROVED BASELINE FAILURES | List each exception, including every accepted gap. |
+| Final review | accepted gaps and all required checks passed | COMPLETE WITH ACCEPTED VERIFICATION GAPS | List each accepted gap. |
+| Final review | blocking finding, open warning | AWAITING HUMAN APPROVAL | Use section 9 steps 5 and 6. |
+
+## The checkpoint tool
+
+`<skill>/scripts/checkpoint.py` implements the recovery contract in `references/recovery.md` with Python 3.8+ (standard library only) and git. Always pass `--project <project>`.
+
+| Command | What it does |
+|---|---|
+| `create <label>` | save the project's current files as a checkpoint; a label can never be reused |
+| `verify <label>` | prove the checkpoint restores byte for byte |
+| `list` | list the checkpoints |
+| `diff <from> [<to>]` | changes between two checkpoints, or from a checkpoint to the current files, plus any ignored file or nested repository that disappeared and any ignored file whose contents changed — or, against a checkpoint from an older tool that recorded nothing usable about them, cannot be compared (`unknown`); `--patch` shows the lines |
+| `tree [<label>]`, `tree --current` | a tree of every file of a checkpoint or of the current files — ignored files, nested repositories and the skill's own folder marked where they sit; `--current` writes nothing; `--saved-only` shows only what checkpoints save |
+| `extract <label> <folder>` | copy a checkpoint into an empty folder outside the project, for investigation |
+| `restore <label> [--apply]` | show a restore; with `--apply` and the human's approval, do it |
+
+If Python 3 or git is unavailable, stop before changing anything and tell the human what is missing. Never improvise a backup.

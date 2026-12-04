@@ -35,7 +35,7 @@ EXPECTED_FILES = ({"standard.md", "LICENSE"}
 LINK = re.compile(r"\[[^\]\n]+\]\(([^)\n]+)\)")
 # SHA-256 of each governed passage (StandardAlignment.governed_blocks).
 LOCKS = {
-    "plan: old or partial proof": "6ef949872b4584e7db1911c6e69339503f4bc6d526615924763a0122b3c80481",
+    "plan: old or partial proof": "ab9d3e12b1d600ae3628eb779426cf4d9b34f30009956efd90f1cfc8ee54ff4b",
     "skill: restored report": "a7a824eb64b07d0f5087511e4f3addea4f4b07779bd91fbf09caf7f7081a5cd7",
     "skill: baseline failure of a covering check": "4dcf4808c5b2b6cecddc68820f13e2bdeb5275e8b1ff9afc44ee09d47faeeaea",
     "form: every-file rows": "e591eee79c7c51b5394cd8dda3b39326f9c7eb170ec31e7adccf1255b60fbad4",
@@ -43,16 +43,16 @@ LOCKS = {
     "plan: review candidates": "4caa1728fea986a6f98dea6b58a0e46efc4b30cd6f8639e7b800016cf2d9eeb1",
     "skill: resume": "f760150f3577b8a500540c65d000ca0f149d5bc5f6db1df61c1f59b8f4d40c72",
     "skill: status lines": "84ebd5d68a2f82e7313c97f5b903f1a4dc4b41b6cb286218eacf70d6566ae93c",
-    "skill: before -> after rows": "5afd04963bda994a4cd38c1d299a56e9c8341efc294eb24a22e1e69c291632ee",
-    "skill: plan gate": "5fcbefffe4949532c41f3a472ddd993df3f318741175dc84779cc93556b02d16",
+    "skill: before -> after rows": "1f55ec5b455fb339d9fbec40a33670b53da320f532b5c8528aff2f8dc3fb2821",
+    "skill: plan gate": "a149fac7b7f0421b41078384c0ed863caa07974e3e60262fdb1375dcee3ae29c",
     "skill: baseline gate": "eab6ded76fd87ca94ea6d27dd9dc24ef6260901c1faeb36b997bdaa54a5da4f7",
-    "skill: phase precondition": "ad8bd95e15afff0835fc56401d8ece38f8f2581b25e54947c3deca2c3a1d7ff3",
+    "skill: phase precondition": "232329f7be05ec89a648445bfffbcdc6a57597c40a8359047c7c474a87222b26",
     "skill: phase report": "12a2233f5273a52d3f32468faa72f9d26d9541254e9aed6df876c37bb85042bb",
     "skill: failed report": "50fee596680331e9bed0d0e52fbc931d921046a1087df6b72cd6b605f5721ba2",
     "skill: final review": "0af62ff7e3ca3fc3d21ece589657f33ce8be7cf1b40661a2b232b61060c72690",
     "skill: evidence rule": "e085f5bfd7f0c8cb0dda53295ca914ee98497fa4cb58bc0a67662b333ead33a6",
     "criteria: C12": "a958460772f59f5eb89e2e6dd3d610a8d2f1e4b22f15588ff2211fdc7267baae",
-    "criteria: C16": "e2e73d3b4c1983ff0b8e48bd75211af6d72f510849e6e080892c4bf97ac7a74a",
+    "criteria: C16": "d55f02acf0414d638cec7fcc5345475c2b408a8bf1252814b52fcb7ee678a9b9",
     "router: file size": "ab76af3467d595bfd7d7f4dbd64df2211f4d5b76f96d8e9a0e366be2a3692fc0",
     "router: maintenance": "1b97c9ae23eed84a542733b179084cd2c025e6ee85343ebd0bb5fc242043667f",
 }
@@ -68,14 +68,19 @@ class StandardAlignment(unittest.TestCase):
         self.assertIn(SKILL.resolve(), BUNDLE.resolve().parents)
         return json.loads(path.read_text(encoding="utf-8"))
 
-    def local_links(self, source):
+    def local_links(self, source, *, check_same_document=False):
         """Check real Markdown targets component by component, even on a case-folding disk."""
         targets = set()
         text = source.read_text(encoding="utf-8")
         for raw in LINK.findall(text):
             address = raw.strip().strip("<>")
             parsed = urlsplit(address)
-            if parsed.scheme or parsed.netloc or not parsed.path:
+            if parsed.scheme or parsed.netloc:
+                continue
+            if not parsed.path:
+                if check_same_document and parsed.fragment:
+                    self.assertIn(unquote(parsed.fragment), self.anchors(source),
+                                  "%s: no such heading for %s" % (source, raw))
                 continue
             relative = unquote(parsed.path)
             self.assertNotIn("\\", relative, str(source))
@@ -190,6 +195,26 @@ class StandardAlignment(unittest.TestCase):
             self.assertIn((BUNDLE / relative).resolve(), targets,
                           "the alignment router must link the installable offline reference: " + relative)
 
+    def test_workflow_index_links_each_stage_to_its_instructions(self):
+        entry = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        index = entry.split("## Read before each stage", 1)[1].split("\n## ", 1)[0]
+        for stage, target in (
+            ("3. Design", "migration-plan.md#3-design-target-architecture-read-only"),
+            ("4. Plan", "migration-plan.md#4-create-migration-plan"),
+            ("5. Print", "migration-plan.md#5-generate-pdf-then-stop"),
+            ("Plan approved", "migration-plan.md#the-migration-map"),
+            ("6. Backup", "recovery.md#6-create--verify-backup"),
+            ("7. Each phase", "recovery.md#7-phase-n--one-per-approval"),
+            ("8. Break", "recovery.md#8-when-something-breaks"),
+            ("9. Final review", "recovery.md#9-final-review"),
+        ):
+            row = next((line for line in index.splitlines() if line.startswith("| " + stage)), "")
+            self.assertIn("](references/" + target + ")", row)
+        for path in ("SKILL.md", "references/migration-plan.md", "references/recovery.md",
+                     "references/supported-checks.md", "references/engineering-standard.md"):
+            with self.subTest(path=path):
+                self.local_links(SKILL / path, check_same_document=True)
+
     def test_the_snapshot_cannot_be_discovered_as_a_second_agent_skill(self):
         self.assertEqual(list(SKILL.rglob("SKILL.md")), [SKILL / "SKILL.md"])
         self.assertFalse(any(BUNDLE.rglob("openai.yaml")), "do not bundle a second skill's UI metadata")
@@ -222,6 +247,7 @@ class StandardAlignment(unittest.TestCase):
         """The passages whose exact wording carries the size and warning rules."""
         own = self.own_instructions()
         skill, plan = own["SKILL.md"], own["references/migration-plan.md"]
+        recovery = own["references/recovery.md"]
 
         def between(text, start, end):
             self.assertEqual(text.count(start), 1, "governed passage missing or repeated: " + start)
@@ -233,20 +259,20 @@ class StandardAlignment(unittest.TestCase):
             "plan: review candidates": between(plan, "**Review candidates:**", "\n"),
             "skill: resume": between(skill, "2. **Resume if a migration exists.**", "\n"),
             "skill: status lines": between(skill, "## Status lines", "\n## "),
-            "skill: before -> after rows": between(skill, "Produce the CURRENT TREE", "\n"),
-            "skill: plan gate": between(skill, "Define the checks that prove the application still works", "\n"),
-            "skill: baseline gate": between(skill, "Before step 1, the ledger holds", "\n"),
-            "skill: phase precondition": between(skill, "- no open `VERIFICATION WARNING`", "\n"),
-            "skill: phase report": between(skill, "While any verification warning is open or accepted", "\n"),
-            "skill: failed report": between(skill, "Open and accepted verification warnings appear", "\n"),
-            "skill: restored report": between(skill, "Verification warnings that are still open or accepted", "\n"),
+            "skill: before -> after rows": between(plan, "Produce the CURRENT TREE", "\n"),
+            "skill: plan gate": between(plan, "Define the checks that prove the application still works", "\n"),
+            "skill: baseline gate": between(recovery, "Before step 1, the ledger holds", "\n"),
+            "skill: phase precondition": between(recovery, "- no open `VERIFICATION WARNING`", "\n"),
+            "skill: phase report": between(recovery, "While any verification warning is open or accepted", "\n"),
+            "skill: failed report": between(recovery, "Open and accepted verification warnings appear", "\n"),
+            "skill: restored report": between(recovery, "Verification warnings that are still open or accepted", "\n"),
             "skill: baseline failure of a covering check": between(
-                skill, "When a failing check is the covering check of a verification warning", "\n"),
+                recovery, "When a failing check is the covering check of a verification warning", "\n"),
             "form: every-file rows": between(own["assets/plan-template.html"],
                                              "<!-- repeat: one row per file, grouped by folder.", "<!-- /repeat -->"),
             "form: check rows": between(own["assets/plan-template.html"],
                                         "<!-- repeat: one row per check", "<!-- /repeat -->"),
-            "skill: final review": between(skill, "6. Verification warnings come before the final checkpoint",
+            "skill: final review": between(recovery, "6. Verification warnings come before the final checkpoint",
                                            "Follow the outcome with"),
             "skill: evidence rule": between(skill, "- **Evidence:** every PASS rests", "\n"),
             "criteria: C12": between(own["references/engineering-standard.md"],
@@ -284,8 +310,8 @@ class StandardAlignment(unittest.TestCase):
 
     def test_file_table_marks_only_reviews_due_under_section_seven(self):
         own = self.own_instructions()
-        self.assertIn("Use bundled §7 to decide which files need a review", own["SKILL.md"])
-        self.assertIn("Confirm each file-size review decision against the finished files", own["SKILL.md"])
+        self.assertIn("Use bundled §7 to decide which files need a review", own["references/migration-plan.md"])
+        self.assertIn("Confirm each file-size review decision against the finished files", own["references/recovery.md"])
         plan = own["references/migration-plan.md"]
         rule = plan.split("**Review candidates:**", 1)[1].split("\n\n", 1)[0]
         self.assertIn("Keep the measurements and estimates for every file", rule)
@@ -352,7 +378,7 @@ class StandardAlignment(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, section)
         skill = own["SKILL.md"]
-        planning = skill.split("## 4. CREATE MIGRATION PLAN")[1].split("\n## ")[0]
+        planning = plan.split("## 4. CREATE MIGRATION PLAN")[1].split("\n## ")[0]
         self.assertIn("`VERIFICATION WARNING`", planning)
         always = skill.split("\n## Always")[1]
         self.assertIn("is a `VERIFICATION WARNING`, never a PASS", always)
@@ -385,14 +411,15 @@ class StandardAlignment(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, section)
         skill = own["SKILL.md"]
-        phase = skill.split("## 7. PHASE n")[1].split("\n## ")[0]
+        recovery = own["references/recovery.md"]
+        phase = recovery.split("## 7. PHASE n")[1].split("\n## ")[0]
         for words in ("no open `VERIFICATION WARNING` names behavior this phase changes",
                       "`Verification Warning: OPEN — <what is not covered>`",
                       "`Verification Warning: ACCEPTED BY OWNER — <what is not covered>`",
                       "Passing checks never remove such a line"):
             with self.subTest(words=words):
                 self.assertIn(words, phase)
-        final = skill.split("## 9. FINAL REVIEW")[1].split("\n## ")[0]
+        final = recovery.split("## 9. FINAL REVIEW")[1].split("\n## ")[0]
         for words in ("ALL GREEN also needs every verification warning closed by a fresh run of its check",
                       "An open warning gets no outcome",
                       "VIBE-TO-ENGINEERING — COMPLETE WITH ACCEPTED VERIFICATION GAPS\n"
@@ -401,7 +428,7 @@ class StandardAlignment(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertIn(words, final)
         self.assertIn("Approving the plan does not accept an open warning unless the human's approval says so",
-                      skill.split("## 4. CREATE MIGRATION PLAN")[1].split("\n## ")[0])
+                      plan.split("## 4. CREATE MIGRATION PLAN")[1].split("\n## ")[0])
         # The decision comes before the one final checkpoint, and a later session knows the outcome.
         self.assertLess(final.index("6. Verification warnings come before the final checkpoint"),
                         final.index("`checkpoint.py create NN-final`"))
@@ -419,11 +446,11 @@ class StandardAlignment(unittest.TestCase):
                       "VERIFICATION GAPS) or MIGRATION STOPPED, that migration is over", start)
         self.assertIn("- `VIBE-TO-ENGINEERING — COMPLETE WITH ACCEPTED VERIFICATION GAPS` (section 9)",
                       skill.split("## Status lines")[1].split("\n## ")[0])
-        baseline = skill.split("## 6. CREATE + VERIFY BACKUP")[1].split("\n## ")[0]
+        baseline = recovery.split("## 6. CREATE + VERIFY BACKUP")[1].split("\n## ")[0]
         self.assertLess(baseline.index("Before step 1, the ledger holds an answer for every verification warning"),
                         baseline.index("1. `checkpoint.py create 00-baseline`"))
         self.assertIn("If one has no answer, create nothing", baseline)
-        failed = skill.split("## 8. When something breaks")[1].split("\n## ")[0]
+        failed = recovery.split("## 8. When something breaks")[1].split("\n## ")[0]
         self.assertIn("one `Verification Warning:` line each, above `Proposed action`", failed)
         self.assertIn("A failure neither closes nor accepts a warning.", failed)
         restored = failed.split("RESTORED <label>\n")[1]

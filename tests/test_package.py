@@ -44,7 +44,7 @@ class Package(unittest.TestCase):
             "README introduction": (ROOT / "README.md").read_text(encoding="utf-8").split("\n## ", 1)[0],
             "skill introduction": skill.split("## Start here", 1)[0],
             "no migration report": skill.split("**No migration justified:**", 1)[1].split("**Migration justified:", 1)[0],
-            "every final report": skill.split("## 9. FINAL REVIEW", 1)[1].split("\n## ", 1)[0],
+            "every final report": (SKILL / "references/recovery.md").read_text().split("## 9. FINAL REVIEW", 1)[1].split("\n## ", 1)[0],
             "first plan page": template.split('<section class="sheet" id="summary">', 1)[1].split("</section>", 1)[0],
         }
         for location, text in locations.items():
@@ -71,7 +71,7 @@ class Package(unittest.TestCase):
              "Report security problems immediately."),
             (SKILL / "SKILL.md", "Broader product, security or operations work is reported separately, "
              "never silently added to the migration."),
-            (SKILL / "SKILL.md", "Report unrelated unmet standard duties separately; "
+            (SKILL / "references/recovery.md", "Report unrelated unmet standard duties separately; "
              "do not expand the approved migration to implement them."),
             (SKILL / "references/standard-alignment.md", "may expose real unmet duties. Report those plainly."),
             (SKILL / "assets/plan-template.html",
