@@ -50,7 +50,7 @@ It never adds features, fixes bugs or changes dependencies, commits nothing unle
 
 ## Development status
 
-Round A, 2026-12-04. The implementation at `1d2d7da` has **300 portable tests** and **678 full macOS tests**. The validation-record commit immediately following it uses the same skill and tests. The sample plan has 11 pages. Claude’s independent review is pending. [Revisions, checks and earlier results](TEST-EVIDENCE.md)
+Round A, 2026-12-04. The implementation at `1d2d7da` has **300 portable tests** and **678 full macOS tests**. The validation record at `c5511d2` uses the same skill and tests. The sample plan has 11 pages. Claude’s independent review is pending. [Revisions, checks and earlier results](TEST-EVIDENCE.md)
 
 Earlier on 2026-12-04, `34b227a` passed 296 portable and 666 native tests on macOS. At `b761a61`, the 11-page sample was checked at the cover and folder table, 294 portable tests passed on Python 3.9, 3.12 and 3.15, and all 661 native tests passed on CLT Python 3.9.
 

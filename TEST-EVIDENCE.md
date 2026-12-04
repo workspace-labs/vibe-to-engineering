@@ -2,7 +2,7 @@
 
 ## 0.9.0-dev — Round A, 2026-12-04
 
-The tested skill and tests are at `1d2d7da4abdafd52aba18a032e9ff4170c54535e`. The immediately following commit, **Record Round A test totals by revision**, adds the README and this evidence entry. To recover the full revision of this record run `git rev-parse ':/^Record Round A test totals by revision$'`. Each validation summary records the full revision exported for that run and its tested-input digest.
+The tested skill and tests are at `1d2d7da4abdafd52aba18a032e9ff4170c54535e`. The validation record at `c5511d2f8a33ff48c3dd360f0361c0c12a3680b9` has identical skill and test files. Each validation summary records the full revision exported for that run and its tested-input digest.
 
 | Revision | Scope | Python on macOS arm64 | Methods | Required groups |
 |---|---|---|---:|---:|
