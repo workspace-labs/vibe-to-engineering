@@ -163,7 +163,8 @@ Use the bundled standard's applicable rules and project-type tree; C1–C16 are 
 for deciding whether structural migration is justified. Record the standard version, selected tree,
 and each finding with: an ID (F1, F2…), the criterion and applicable standard rule IDs, the evidence
 (paths, line ranges or counts, import edges, duplicate locations — enough for someone else to re-check
-it), the practical impact, and the severity (Material or Minor).
+it), the practical impact, and the severity (Material or Minor). Broader product, security or operations
+work is reported separately, never silently added to the migration.
 
 Apply the Diagnosis row. Framework conventions, documented decisions, generated or vendored code and a small project being simple are not findings.
 
@@ -365,7 +366,8 @@ After the human approves it, use [Running a check batch](#running-a-check-batch)
 4. Review the final folder structure: reload [standard alignment](references/standard-alignment.md)
    and `references/engineering-standard.md`, using the approved plan's standard version, tree and
    overrides. Check the same applicable placement and boundary rules used to design the target.
-   A Material structural finding that the migration left or introduced blocks completion.
+   A Material structural finding that the migration left or introduced blocks completion. Report
+   unrelated unmet standard duties separately; do not expand the approved migration to implement them.
 5. Blocking findings: report them and propose a corrective phase as a plan revision — new version, new PDF, new fingerprint (`references/migration-plan.md`, section 6) — and end with `AWAITING HUMAN APPROVAL`.
 6. Verification warnings come before the final checkpoint. If one is open, create no checkpoint: report it, ask the human to authorize its covering check or to accept the gap, and end with `AWAITING HUMAN APPROVAL`. On resume, continue at this step: run an authorized check that already exists through `evidence.py` — a pass closes the warning, a failure is a blocking finding (step 5) — or record the acceptance in the ledger. A check that must first be written is a corrective phase (step 5). That approval authorizes this one answer, nothing else.
 7. No blocking finding and no open warning: `checkpoint.py create NN-final` and `checkpoint.py verify NN-final` — once, after every warning is closed or accepted. If a session was interrupted after the checkpoint and before the outcome was recorded, `checkpoint.py list` shows `NN-final`: never create it again; verify it, confirm `checkpoint.py diff NN-final` reports no changes, and go on. Then report exactly one outcome and record it in the ledger:

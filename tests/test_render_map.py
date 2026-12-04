@@ -27,6 +27,7 @@ SCRIPT = SCRIPTS / "render_map.py"
 APPROVAL = "PLAN APPROVED v1"
 ALL_GREEN = "VIBE-TO-ENGINEERING — ALL GREEN"
 PDF_FIXTURE = b"%PDF-1.4\nfixture\n"
+SCOPE_SENTENCE = "vibe prepares your folders. It does not check your code for mistakes or security problems."
 
 
 class MapFixture:
@@ -70,7 +71,8 @@ class MapFixture:
         self.write_ledger(APPROVAL)
         self.write_mapping()
 
-    def write_plan(self, *, version=None, evidence=None, old_lines=None, without_evidence=(), legacy=False):
+    def write_plan(self, *, version=None, evidence=None, old_lines=None, without_evidence=(), legacy=False,
+                   current_form=False):
         version = self.specification["plan_version"] if version is None else version
         evidence = {} if evidence is None else evidence
         old_lines = {} if old_lines is None else old_lines
@@ -105,9 +107,11 @@ class MapFixture:
             '<span class="badge low">Low risk</span></h3></article>' % (phase["number"], escape(phase["title"]))
             for phase in self.specification["phases"]
         )
+        form_class = ' class="v2e-plan-5"' if current_form else ''
+        scope = '<p>' + SCOPE_SENTENCE + '</p>' if current_form else ''
         self.plan.write_text(
-            '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Sample plan</title></head><body>'
-            '<section class="sheet" id="summary"><div class="meta"><span>Plan version ' + escape(version) +
+            '<!DOCTYPE html><html' + form_class + '><head><meta charset="utf-8"><title>Sample plan</title></head><body>'
+            '<section class="sheet" id="summary">' + scope + '<div class="meta"><span>Plan version ' + escape(version) +
             '</span></div></section><section class="sheet" id="files"><h2>Every file</h2><table><tbody>' + rows +
             '</tbody></table><h3>Why each new file exists</h3><table id="new-files"><tbody>' + "".join(new_rows) +
             '</tbody></table></section><section class="sheet" id="phases">' + headings + '</section></body></html>',
@@ -978,9 +982,7 @@ class MapPortable(MapUpdateCases, MapFixture, unittest.TestCase):
         large.write_bytes(("example\r\n" * 20).encode("utf-16"))
         # The archived form still uses its original byte-based count.
         self.assert_refuses("source line count differs")
-        self.plan.write_text(self.plan.read_text(encoding="utf-8").replace(
-            "<html>", '<html class="v2e-plan-5">'), encoding="utf-8")
-        self.fingerprint_plan()
+        self.write_plan(current_form=True)
         self.write_mapping()
         self.write_ledger(APPROVAL)
         self.assert_states(self.map_text(), "Waiting", "Waiting")

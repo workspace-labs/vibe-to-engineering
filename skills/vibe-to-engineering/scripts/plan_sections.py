@@ -1,11 +1,17 @@
 """Identify measured plans and refuse the retired 0.8.0-dev form before use."""
 from html.parser import HTMLParser
+import re
 
 CURRENT = "v2e-plan-5"
 RETIRED = {"v2e-plan-2", "v2e-plan-3", "v2e-plan-4"}
+SCOPE_SENTENCE = "vibe prepares your folders. It does not check your code for mistakes or security problems."
 
 
-class EarlierPlan(ValueError):
+class PublicFormError(ValueError):
+    """A fixed form instruction that is safe to show for confidential plans."""
+
+
+class EarlierPlan(PublicFormError):
     def __init__(self):
         super().__init__("This plan was made by an earlier version of vibe. A new plan is needed.")
 
@@ -25,8 +31,35 @@ def check_form_tag(tag, attrs):
 
 
 class FormCheck(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.current_form = False
+        self.found_scope = False
+        self.scope_tail = ""
+        self.ignored_element = None
+
     def handle_starttag(self, tag, attrs):
-        check_form_tag(tag, dict(attrs))
+        if check_form_tag(tag, dict(attrs)):
+            self.current_form = True
+        if self.ignored_element is None and tag in ("head", "style", "script", "template"):
+            self.ignored_element = tag
+
+    def handle_endtag(self, tag):
+        if tag == self.ignored_element:
+            self.ignored_element = None
+
+    def handle_data(self, text):
+        if self.current_form and not self.found_scope and self.ignored_element is None:
+            # Inline markup can split the sentence. Keep only enough text to match the next piece.
+            words = re.sub(r"[ \t\r\n\f]+", " ", self.scope_tail + text)
+            self.found_scope = SCOPE_SENTENCE in words
+            self.scope_tail = words[-len(SCOPE_SENTENCE):]
+
+    def close(self):
+        super().close()
+        if self.current_form and not self.found_scope:
+            raise PublicFormError("This plan is missing the required scope sentence. "
+                                  "Restore the sentence from the current plan template.")
 
 
 def check_plan_form(document):

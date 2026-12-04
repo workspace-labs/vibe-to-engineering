@@ -359,7 +359,7 @@ def main(argv):
         print("render_pdf.py: error: %s" % error, file=sys.stderr)
         return 1
     from checkpoint import TrackedState
-    from plan_sections import EarlierPlan
+    from plan_sections import PublicFormError
     from gitrun import Fail
     try:
         if "--name-map" in argv:
@@ -377,7 +377,7 @@ def main(argv):
             return code
         return render_plan(argv)
     except (Fail, OSError, UnicodeError, RuntimeError, ValueError) as error:
-        if "--name-map" in argv and not isinstance(error, (TrackedState, EarlierPlan)):
+        if "--name-map" in argv and not isinstance(error, (TrackedState, PublicFormError)):
             error = "confidential plan refused; check the name map and plan text"
         print("render_pdf.py: error: %s" % error, file=sys.stderr)
         return 1

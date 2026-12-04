@@ -13,7 +13,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from checkpoint import STATE_DIR, require_untracked_state, resolve_project
 from gitrun import Fail, git
-from plan_sections import EarlierPlan, check_plan_form
+from plan_sections import PublicFormError, check_plan_form
 from platformgate import PlatformRefusal, require_supported_platform
 from render_map import LEDGER, MAP_DATA, PLAN, PlanEntries, project_directory_fd
 from store_transaction import entry, move_exclusive
@@ -237,7 +237,7 @@ def main():
             names = load_name_map(args.name_map, project)
         run(project, args.operation, data, names=names)
     except (Fail, PlatformRefusal, OSError, ValueError) as error:
-        if args.name_map and not isinstance(error, EarlierPlan):
+        if args.name_map and not isinstance(error, PublicFormError):
             error = "confidential plan publication refused; check the source, labels and completed form"
         print("planstate.py: " + str(error), file=sys.stderr)
         return 1

@@ -17,7 +17,6 @@ import stat
 import tempfile
 import unicodedata
 import uuid
-from html.parser import HTMLParser
 from pathlib import Path
 from textwrap import wrap
 from typing import NamedTuple
@@ -27,7 +26,7 @@ if os.name == "posix":
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # support isolated Python (-I)
 import render_pdf
-from plan_sections import EarlierPlan, check_form_tag
+from plan_sections import FormCheck, PublicFormError
 from plan_measure import is_secret
 from migration_measure import measure_text
 from mappair import MAP_HTML, MAP_PDF, PENDING_PAIR, check_pending, publish_pair, recover_pair
@@ -51,12 +50,11 @@ OLD_LINE_GROUP = re.compile(
 )
 
 
-class PlanEntries(HTMLParser):
+class PlanEntries(FormCheck):
     """Read version labels, phase headings and evidence from the plan form."""
 
     def __init__(self, plan):
-        super().__init__(convert_charrefs=True)
-        self.current_form = False
+        super().__init__()
         self.phases, self.paths = [], set()
         self.versions, self.new_files = set(), {}
         self.allocations = {}
@@ -68,12 +66,11 @@ class PlanEntries(HTMLParser):
         self.close()
 
     def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
         if tag == "br" and self.kind == "td":
             self.pieces.append("\n")
         attrs = dict(attrs)
         classes = (attrs.get("class") or "").split()
-        if check_form_tag(tag, attrs):
-            self.current_form = True
         if tag == "table" and attrs.get("id") == "new-files":
             if self.has_new_files_table:
                 raise Fail("plan repeats the new-files table")
@@ -89,6 +86,7 @@ class PlanEntries(HTMLParser):
             self.badge = True
 
     def handle_endtag(self, tag):
+        super().handle_endtag(tag)
         if tag == "tr" and self.in_new_files:
             self.finish_new_file_row()
         if tag == "table":
@@ -114,6 +112,7 @@ class PlanEntries(HTMLParser):
         self.kind = None
 
     def handle_data(self, text):
+        super().handle_data(text)
         if self.kind and not self.badge:
             self.pieces.append(text)
 
@@ -1015,7 +1014,7 @@ def main(argv):
             return code
         return render_project(project)
     except (Fail, PlatformRefusal, OSError, UnicodeError, ValueError, OverflowError) as error:
-        if confidential and not isinstance(error, (TrackedState, EarlierPlan)):
+        if confidential and not isinstance(error, (TrackedState, PublicFormError)):
             error = "confidential map refused; check the name map, plan and ledger"
         print("render_map.py: error: %s" % error, file=sys.stderr)
         return 1

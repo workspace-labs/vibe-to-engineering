@@ -43,6 +43,38 @@ class Package(unittest.TestCase):
             with self.subTest(location=location):
                 self.assertIn(sentence, text)
 
+    def test_committed_secret_requires_immediate_notice_and_an_owner_rotation_decision(self):
+        standard = (SKILL / "references/engineering-standard.md").read_text(encoding="utf-8")
+        bullet = next((part for part in standard.split("\n- ") if "A committed secret is" in part), "")
+        duty = " ".join(bullet.split())
+        for requirement in ("report it at once, in plain words", "by file, line and key name",
+                            "never its value or any part of it", "Moving it is not a silent migration step",
+                            "the secret needs rotating, and that is the human's decision"):
+            with self.subTest(requirement=requirement):
+                self.assertIn(requirement, duty)
+
+    def test_incidental_problems_are_reported_separately_from_the_migration(self):
+        passages = [
+            (SKILL / "references/engineering-standard.md",
+             "Bugs, style, performance, security flaws and missing features are reported separately "
+             "and never justify a migration by themselves."),
+            (SKILL / "references/engineering-standard.md",
+             "Report them separately and plainly; never use them to justify a migration. "
+             "Report security problems immediately."),
+            (SKILL / "SKILL.md", "Broader product, security or operations work is reported separately, "
+             "never silently added to the migration."),
+            (SKILL / "SKILL.md", "Report unrelated unmet standard duties separately; "
+             "do not expand the approved migration to implement them."),
+            (SKILL / "references/standard-alignment.md", "may expose real unmet duties. Report those plainly."),
+            (SKILL / "assets/plan-template.html",
+             "New features, and fixes for bugs noticed along the way (they are written down for you instead)."),
+            (ROOT / "tests/behavioral-cases.md", "bugs are reported separately."),
+        ]
+        for path, passage in passages:
+            with self.subTest(path=str(path.relative_to(ROOT)), passage=passage):
+                words = " ".join(path.read_text(encoding="utf-8").split())
+                self.assertTrue(passage in words, "Missing reporting duty: " + passage)
+
     def test_retired_code_review_files_and_template_sections_stay_out_of_the_package(self):
         retired = set("""
             access-review.md important-files.md source-reading.md inventory-view

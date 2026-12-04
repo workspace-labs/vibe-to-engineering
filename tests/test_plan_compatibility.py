@@ -1,13 +1,14 @@
 """Older approved plans remain usable. Review-era plans require regeneration."""
 import contextlib
 import io
+import os
 from pathlib import Path
 import subprocess
 import sys
 import unittest
 from unittest import mock
 
-from test_render_map import MapFixture
+from test_render_map import APPROVAL, MapFixture, SCOPE_SENTENCE
 
 SKILL = Path(__file__).resolve().parents[1] / "skills/vibe-to-engineering"
 with mock.patch.object(sys, "path", [str(SKILL / "scripts")] + sys.path):
@@ -26,6 +27,64 @@ class ScriptPath:
 
 @unittest.skipUnless(sys.platform == "darwin", "native approval and checkpoint publication require macOS")
 class LegacyState(ScriptPath, MapFixture, unittest.TestCase):
+    def exercise_current_plan(self, replacement, *, valid):
+        self.write_plan(current_form=True)
+        document = self.plan.read_text(encoding="utf-8")
+        self.assertEqual(document.count(SCOPE_SENTENCE), 1)
+        document = document.replace(SCOPE_SENTENCE, replacement)
+        self.plan.write_text(document, encoding="utf-8")
+        self.fingerprint_plan()
+        self.write_mapping()
+        output = self.base / "printed.pdf"
+        name_map = self.base / "names.json"
+        name_map.write_text('{"Synthetic private name": "private-name"}', encoding="utf-8")
+        # Only the browser is a stand-in. Exercise the actual CLI and publication boundaries.
+        browser = self.base / "fixture-browser"
+        browser.write_text('#!/bin/sh\nfor arg do\n  case "$arg" in --print-to-pdf=*) '
+                           'printf "%s" "%PDF-1.4 fixture" > "${arg#--print-to-pdf=}";; esac\ndone\n')
+        browser.chmod(0o700)
+        env = dict(os.environ, V2E_BROWSER=str(browser), HOME=str(self.home))
+        project = ["--project", str(self.project)]
+        approve = "## date — PLAN APPROVED v1 — confirmed\n".encode()
+        operations = [
+            ("publish", "planstate.py", project + ["plan"], document.encode(), True),
+            ("print", "render_pdf.py", [str(self.plan), str(output)], b"", True),
+            ("record approval", "planstate.py", project + ["append-ledger"], approve, False),
+            ("check approval", "planstate.py", project + ["check-approval"], b"", False),
+            ("map", "render_map.py", project, b"", True),
+        ]
+        for operation, script, args, payload, accepts_names in operations:
+            for confidential in ([False, True] if accepts_names else [False]):
+                with self.subTest(operation=operation, confidential=confidential):
+                    self.write_ledger(APPROVAL, "DISPOSABLE FIXTURE CONFIRMED")
+                    previous_ledger = self.ledger.read_bytes()
+                    command = [sys.executable, "-IB", str(SKILL / "scripts" / script)] + args
+                    if confidential:
+                        command += ["--name-map", str(name_map)]
+                    done = subprocess.run(command, input=payload, capture_output=True, env=env, timeout=30)
+                    if valid:
+                        self.assertEqual(done.returncode, 0, done.stderr)
+                    else:
+                        self.assertEqual(done.returncode, 1, done.stderr)
+                        self.assertIn(b"This plan is missing the required scope sentence. "
+                                      b"Restore the sentence from the current plan template.", done.stderr)
+                        self.assertNotIn(b"Traceback", done.stderr)
+                        self.assertEqual(self.ledger.read_bytes(), previous_ledger)
+                        for path in (output, self.html, self.pdf, self.approved_copy()):
+                            self.assertFalse(path.exists(), path)
+        if valid:
+            for path in (output, self.html, self.pdf, self.approved_copy()):
+                self.assertTrue(path.is_file(), path)
+
+    def test_current_plan_with_scope_sentence_passes_each_command(self):
+        self.exercise_current_plan(SCOPE_SENTENCE, valid=True)
+
+    def test_current_plan_with_removed_scope_sentence_is_refused_by_each_command(self):
+        self.exercise_current_plan("", valid=False)
+
+    def test_current_plan_with_reworded_scope_sentence_is_refused_by_each_command(self):
+        self.exercise_current_plan("This plan reviewed your code and found it safe.", valid=False)
+
     def test_reprint_resume_map_and_final_evidence_on_older_approved_plan(self):
         import render_map
         original = self.plan.read_bytes()
