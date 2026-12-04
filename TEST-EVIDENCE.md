@@ -1,6 +1,21 @@
 # Skill validation evidence
 
-## 0.9.0-dev — Folder preparation, 2026-12-04
+## 0.9.0-dev — Round A, 2026-12-04
+
+The tested skill and tests are at `1d2d7da4abdafd52aba18a032e9ff4170c54535e`. The immediately following commit, **Record Round A test totals by revision**, adds the README and this evidence entry. To recover the full revision of this record run `git rev-parse ':/^Record Round A test totals by revision$'`. Each validation summary records the full revision exported for that run and its tested-input digest.
+
+| Revision | Scope | Python on macOS arm64 | Methods | Required groups |
+|---|---|---|---:|---:|
+| Round A validation record, implementation `1d2d7da` | Portable | Apple 3.9.6 | 300 | 32 |
+| Same revision | Portable | Homebrew 3.12.14 | 300 | 32 |
+| Same revision | Portable | Homebrew 3.15.2 | 300 | 32 |
+| Same revision | Full macOS | CLT 3.9.6 | 678 | 76 |
+
+The two selections overlap. Use `python -B tests/run_validation.py --scope portable` for each portable interpreter and the README’s native command for the full selection, including Chrome, loopback and all four pinned-reader tests. The builder’s dated Round A delivery records exits, failures, errors, skips and the exact exported revision. The 11-page sample was printed in Chrome. A plan made and approved using the actual 0.7.1-dev publisher also went through reprint, approval check, map generation and baseline resume.
+
+Earlier on 2026-12-04, the deep review ran `34b227a` on Apple Python 3.9.6 for portable (296 passed, 32 groups) and on CLT Python 3.9.6 for full macOS (666 passed, 76 groups). Both finished with zero failures, errors or skips. The initial folder-preparation totals below belong to its parent.
+
+## 0.9.0-dev — Folder preparation at `b761a61`, 2026-12-04
 
 The baseline at `e13cfef` contains 388 portable and 775 native test methods. Fresh discovery on macOS arm64 found 294 portable methods across 32 required groups and 661 native methods across 76 groups after removing the code review. No required groups were missing and no methods appeared twice.
 
