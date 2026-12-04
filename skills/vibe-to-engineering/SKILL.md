@@ -57,7 +57,7 @@ On resume, an approval by itself permits only recording the plan approval and ge
 
 ## Human gates
 
-At every question, start with a sentence about what the owner's answer will do to their project. Name the actual file, change, program or unchecked behavior. Then give the evidence, the options and the required status line. Use the same opening on resume. For example:
+When the owner must decide, the first sentence of the entire reply tells them what their answer will do to their project. Put that sentence before any status heading, progress summary, evidence or question, including on resume. Name the actual file, change, program or unchecked behavior. Follow it with the evidence, available options and required status lines. For example:
 
 | When an answer is needed | First sentence to adapt |
 |---|---|

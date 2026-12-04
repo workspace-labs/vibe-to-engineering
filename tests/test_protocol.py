@@ -213,6 +213,15 @@ class Protocol(unittest.TestCase):
         self.assertIn("record the approval, make the map", gate)
         self.assertIn("the human explicitly confirmed this project is disposable", self.text)
 
+    def test_owner_decision_opens_with_what_the_answer_does(self):
+        gates = self.text.split("## Human gates", 1)[1].split("**ONE APPROVAL", 1)[0]
+        self.assertIn("the first sentence of the entire reply", gates)
+        self.assertIn("before any status heading", gates)
+        cover = self.template.split('class="authorize">', 1)[1].split("</div>", 1)[0]
+        approval = self.template.split('id="approval"', 1)[1]
+        for page in (cover, approval):
+            self.assertRegex(page, r"</p>\s*<p>Approving this version lets me make your map\.")
+
     def test_approval_explains_checkpoint_limits_and_work_guarantees(self):
         cover = self.template.split('class="authorize">', 1)[1].split("</div>", 1)[0]
         cover = " ".join(cover.split())
