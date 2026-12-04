@@ -108,7 +108,7 @@ def allocation_rows(template, changes, after, names):
     return (template[:start] + "\n".join(rows) + template[end:]).replace("{{UNMEASURED_OUTPUTS}}", extra)
 
 
-def render_plan(found, changes, state, names=None, *, measured):
+def render_plan(found, changes, state, names=None, *, measured, identities=None, extra=()):
     options = dict(ignored=found.ignored, nested=found.nested,
                    state_dir=checkpoint.STATE_DIR.encode() if state else None, names=names, count_format=",d")
     before_rows = layout(sorted(found.files), **options)
@@ -134,6 +134,13 @@ def render_plan(found, changes, state, names=None, *, measured):
         fields["LARGEST_FILE_" + suffix] = side.largest_html(names)
     for name, value in fields.items():
         populated = populated.replace("{{" + name + "}}", value)
+    if identities is not None:
+        # Only individually listed files can supply map ranges. Grouped folders stay grouped.
+        listed = saved_table_marks(projection)
+        records = {"files": {display_path(path, names): identities[path] for path in sorted(identities.keys() & listed)},
+                   "protected": sorted(display_path(path, names) for path in extra)}
+        value = html_text(json.dumps(records, ensure_ascii=True, separators=(",", ":")))
+        populated = populated.replace("<html ", '<html data-v2e-measurements="%s" ' % value, 1)
     if names:
         names.check_html(populated)
     return populated
@@ -159,9 +166,10 @@ def build_plan(project, data, names=None, extra=()):
                                     ok=(0, 1), quiet=True, **view)
             if result.stdout:
                 raise PlanError("a planned destination matches the project's ignore rules")
-        measured = measure_saved(project, found, git_project, reader=reader, extra=extra)
+        identities = {}
+        measured = measure_saved(project, found, git_project, reader=reader, extra=extra, identities=identities)
         return render_plan(found, changes, os.path.lexists(project / checkpoint.STATE_DIR), names,
-                           measured=measured)
+                           measured=measured, identities=identities, extra=extra)
 
 
 def main(argv=None):

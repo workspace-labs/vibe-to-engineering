@@ -47,7 +47,7 @@ ELEMENTS = {"html", "head", "meta", "title", "style", "body", "section", "articl
             "u", "s", "small", "sub", "sup", "br", "hr", "blockquote", "figure", "figcaption", "abbr", "mark", "kbd",
             "samp", "var", "img"}
 ATTRIBUTES = {"class", "id", "style", "lang", "dir", "title", "colspan", "rowspan", "span"}
-ELEMENT_ATTRIBUTES = {"meta": {"charset", "name", "content"}, "img": {"src", "srcset", "alt", "width", "height"}}
+ELEMENT_ATTRIBUTES = {"html": {"data-v2e-measurements"}, "meta": {"charset", "name", "content"}, "img": {"src", "srcset", "alt", "width", "height"}}
 # The same kinds of markup, looked for in the raw text too: odd markup that Python's parser reads differently from
 # the browser's (a comment closed with "--!>", for example) cannot hide them.
 NESTED = re.compile(r"""<\s*(script|iframe|frame|frameset|object|embed|applet|portal|fencedframe|base|link|svg|math)\b"""
@@ -249,7 +249,92 @@ def plan_project(requested_html):
     return requested.parent.resolve()  # standalone HTML uses its containing directory
 
 
-def render_plan(argv, names=None, *, project=None):
+def render_plan(argv, names=None, *, project=None, derived=False, receipts=None, name_map=None):
+    """Print a public plan or a derived report; only the canonical pair can grant approval."""
+    if len(argv) != 3:
+        return print_document(argv, names, project=project)
+    from checkpoint import STATE_DIR, require_untracked_state
+    from plan_sections import check_plan_form
+    from private_names import load_name_map
+    from mapledger import PLAN_PDF, current_approval
+    from planstate import (LEDGER, PLAN, PlanEntries, check_record, locked_state, pending_presentation,
+                           plan_fingerprint, publish, snapshot)
+
+    html = Path(argv[1]).expanduser().resolve()
+    if not html.is_file():
+        return print_document(argv, names, project=project)
+    if project is not None or derived:
+        # Evidence and map callers have already assembled their own static HTML.
+        return print_document(argv, names, project=project)
+    pdf = output_path(Path(argv[2]), html)
+    state_project = plan_project(argv[1])
+    canonical = html == state_project / STATE_DIR / PLAN
+    if any(folder.name.casefold() == STATE_DIR for folder in pdf.parents):
+        require_untracked_state(plan_project(pdf))
+    if not canonical:
+        source = html.read_bytes()
+        check_plan_form(source.decode("utf-8"), require_current=True)
+        names = load_name_map(name_map, state_project) if name_map else names
+        return print_document(argv, names, source=source)
+    import hashlib
+    import uuid
+    with locked_state(state_project) as (parent, directory):
+        plan_info, source = snapshot(directory, PLAN)
+        ledger_info, ledger = snapshot(directory, LEDGER)
+        paired = pdf == html.parent / PLAN_PDF
+        if paired:
+            require_untracked_state(state_project)
+            ignore, contents = snapshot(directory, ".gitignore")
+            if contents not in (b"*", b"*\n"):
+                raise ValueError("The plan's state folder must exclude itself from Git.")
+            # Invalidate a previous receipt before checking the new form or name map.
+            if ledger and b"Plan presentation: " in ledger:
+                ledger = pending_presentation(ledger)
+                publish(state_project, parent, directory, {LEDGER: (ledger_info, ledger)}, ignore)
+                ledger_info, ledger = snapshot(directory, LEDGER)
+        names = load_name_map(name_map, state_project) if name_map else names
+        current = check_plan_form(source.decode("utf-8"))
+        fingerprint = plan_fingerprint(state_project, source)
+        if not current:
+            versions = PlanEntries(source.decode("utf-8")).versions
+            if len(versions) != 1:
+                raise ValueError("An older plan needs its recorded approval to be printed.")
+            current_approval((ledger or b"").decode("utf-8"), versions.pop(), fingerprint)
+        if not current or not paired:
+            # An export or historical reprint never supplies a new presentation receipt.
+            return print_document(argv, names, source=source)
+        before_pdf, _ = snapshot(directory, PLAN_PDF)
+        with tempfile.TemporaryDirectory(prefix="v2e-presentation-") as scratch:
+            candidate = Path(scratch) / PLAN_PDF
+            code = print_document([argv[0], argv[1], str(candidate)], names, source=source,
+                                  project=state_project, quiet=True)
+            if code not in (0, 3):
+                return code
+            proposals = {}
+            identity = "html-only"
+            if code == 0:
+                pdf_bytes = candidate.read_bytes()
+                identity = hashlib.sha256(pdf_bytes).hexdigest()
+                proposals[PLAN_PDF] = (before_pdf, pdf_bytes)
+                pages = page_count(candidate)
+            check_record(directory, PLAN, plan_info)
+            require_untracked_state(state_project)
+            receipt = uuid.uuid4().hex
+            record = f"Plan fingerprint: {fingerprint}\nPlan presentation: {receipt} {fingerprint} {identity}\n"
+            proposals[LEDGER] = (ledger_info, (ledger or b"") + b"\n" + record.encode("ascii"))
+            publish(state_project, parent, directory, proposals, ignore)
+        if code == 0:
+            print("wrote %s (%s pages)" % (pdf, pages or "?"))
+        if receipts is not None:
+            receipts.append(receipt)
+        return code
+
+
+def print_map(argv):
+    return main(argv, derived=True)
+
+
+def print_document(argv, names=None, *, project=None, source=None, quiet=False):
     if len(argv) != 3:
         print("usage: render_pdf.py <plan.html> <plan.pdf>", file=sys.stderr)
         return 2
@@ -259,7 +344,7 @@ def render_plan(argv, names=None, *, project=None):
         print("render_pdf.py: error: plan not found: %s" % html, file=sys.stderr)
         return 2
     from plan_sections import check_plan_form
-    text = html.read_text(encoding="utf-8")
+    text = (html.read_bytes() if source is None else source).decode("utf-8")
     check_plan_form(text)
     if names:
         names.check_html(text)
@@ -348,11 +433,12 @@ def render_plan(argv, names=None, *, project=None):
         if state_owner is not None:
             require_untracked_state(state_owner)
         os.replace(rendered, pdf)
-    print("wrote %s (%s pages, %d KB) with %s" % (pdf, pages if pages else "?", size, browser))
+    if not quiet:
+        print("wrote %s (%s pages, %d KB) with %s" % (pdf, pages if pages else "?", size, browser))
     return 0
 
 
-def main(argv):
+def main(argv, *, derived=False):
     try:
         require_supported_platform()
     except PlatformRefusal as error:
@@ -362,20 +448,22 @@ def main(argv):
     from plan_sections import PublicFormError
     from gitrun import Fail
     try:
+        receipts = []
         if "--name-map" in argv:
             import contextlib
             import io
-            from private_names import load_name_map
 
             if len(argv) != 5 or argv[3] != "--name-map":
                 raise ValueError("usage: render_pdf.py <plan.html> <plan.pdf> --name-map <absolute-file>")
-            names = load_name_map(argv[4], plan_project(argv[1]))
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                code = render_plan(argv[:3], names)
+                code = render_plan(argv[:3], receipts=receipts, name_map=argv[4])
             print("Confidential plan written." if code == 0 else "Confidential plan printing failed.")
             report_sandbox_hint(code)
-            return code
-        return render_plan(argv)
+        else:
+            code = render_plan(argv, derived=derived, receipts=receipts)
+        if receipts:
+            print("Presentation receipt: " + receipts[0])
+        return code
     except (Fail, OSError, UnicodeError, RuntimeError, ValueError) as error:
         if "--name-map" in argv and not isinstance(error, (TrackedState, PublicFormError)):
             error = "confidential plan refused; check the name map and plan text"

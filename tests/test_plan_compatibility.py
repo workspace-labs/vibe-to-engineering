@@ -57,8 +57,12 @@ class LegacyState(ScriptPath, MapFixture, unittest.TestCase):
             for confidential in ([False, True] if accepts_names else [False]):
                 with self.subTest(operation=operation, confidential=confidential):
                     self.write_ledger(APPROVAL, "DISPOSABLE FIXTURE CONFIRMED")
+                    if valid and operation == "record approval":
+                        self.ledger.write_bytes(self.ledger.read_bytes().split(b"## 2026")[0])
                     previous_ledger = self.ledger.read_bytes()
                     command = [sys.executable, "-IB", str(SKILL / "scripts" / script)] + args
+                    if operation == "record approval" and valid:
+                        command += ["--presentation", "1" * 32]
                     if confidential:
                         command += ["--name-map", str(name_map)]
                     done = subprocess.run(command, input=payload, capture_output=True, env=env, timeout=30)
@@ -115,7 +119,134 @@ class LegacyState(ScriptPath, MapFixture, unittest.TestCase):
         self.assertEqual(len(printed), 3)
         self.assertTrue(self.pdf.is_file())
         self.assertTrue((self.state / migration_evidence.PDF).is_file())
+        report = (self.state / migration_evidence.HTML).read_text()
+        result = report.split("<h2>Recorded outcome</h2>", 1)[1].split("<h2>Folder measurements</h2>", 1)[0]
+        for words in ("Approved scope", "approved plan v1", "Phase 1 — Move flow", "Phase 2 — Move records", "ALL GREEN"):
+            self.assertIn(words, result)
         self.assertEqual(self.plan.read_bytes(), original)
+
+    def test_current_scope_must_be_inside_the_template_cover(self):
+        self.exercise_current_plan('</section><section class="sheet" id="different"><p>' +
+                                   SCOPE_SENTENCE + '</p>', valid=False)
+
+    def test_new_unmarked_plan_cannot_be_published_printed_or_newly_approved(self):
+        # Remove both identifiers, as in the original finding. A historical approval
+        # for different bytes must not make this new draft eligible for a reprint.
+        self.write_plan(current_form=True)
+        unmarked = self.plan.read_text().replace(' class="v2e-plan-5"', '').replace(SCOPE_SENTENCE, '')
+        self.plan.write_text(unmarked)
+        printable = self.base / "standalone.html"
+        printable.write_text(unmarked)
+        output = self.base / "unmarked.pdf"
+        args = ["--project", str(self.project)]
+        operations = [("planstate.py", args + ["plan"], unmarked.encode()),
+                      ("planstate.py", args + ["append-ledger"], "## date — PLAN APPROVED v1 — confirmed\n".encode()),
+                      ("render_pdf.py", [str(printable), str(output)], b""),
+                      ("render_pdf.py", [str(self.plan), str(output)], b"")]
+        for script, arguments, data in operations:
+            with self.subTest(script=script, arguments=arguments):
+                done = subprocess.run([sys.executable, "-IB", str(SKILL / "scripts" / script), *arguments],
+                                      input=data, capture_output=True, timeout=20)
+                self.assertEqual(done.returncode, 1, done.stderr)
+                self.assertRegex(done.stderr.decode(), r"template|approval|fingerprint")
+                self.assertFalse(output.exists())
+
+    def test_same_version_resave_cannot_approve_work_absent_from_the_pdf(self):
+        self.write_plan(current_form=True)
+        self.ledger.write_bytes(b"# Ledger\n")
+        html = self.plan.read_bytes().replace(b"Sample plan", b"Move invoices")
+        planstate.run(self.project, "plan", html)
+        browser = self.base / "fixture-browser"
+        browser.write_text('#!/bin/sh\nfor arg do\n case "$arg" in --print-to-pdf=*) '
+                           'printf "%s" "%PDF-1.4 Move invoices" > "${arg#--print-to-pdf=}";; esac\ndone\n')
+        browser.chmod(0o700)
+        pdf = self.plan.with_suffix(".pdf")
+        rendered = subprocess.run([sys.executable, "-IB", str(SKILL / "scripts/render_pdf.py"),
+                                   str(self.plan), str(pdf)], capture_output=True, check=True,
+                                  env=dict(os.environ, V2E_BROWSER=str(browser)))
+        planstate.run(self.project, "plan", html.replace(b"Move invoices", b"Move payments"))
+        self.fingerprint_plan()
+        # Both revisions support an ordinary fingerprint entry. It must never allow
+        # the saved source to stand in for the owner's earlier PDF.
+        approval = ("Plan fingerprint: " + self.specification["plan_fingerprint"] +
+                    "\n## date — PLAN APPROVED v1 — DISPOSABLE FIXTURE CONFIRMED\n").encode()
+        args = [sys.executable, "-IB", str(SKILL / "scripts/planstate.py"), "--project",
+                str(self.project), "append-ledger"]
+        receipt = rendered.stdout.decode().partition("Presentation receipt: ")[2].strip()
+        if receipt:
+            args += ["--presentation", receipt]
+        result = subprocess.run(args, input=approval, capture_output=True)
+        self.assertIn(b"Move payments", self.plan.read_bytes())
+        self.assertIn(b"Move invoices", pdf.read_bytes())
+        self.assertEqual(result.returncode, 1, "Approval accepted the re-saved HTML over an older PDF")
+        self.assertIn(b"presentation", result.stderr.lower())
+        self.assertNotIn(b"PLAN APPROVED", self.ledger.read_bytes())
+
+    def test_approval_follows_the_presented_pair_across_saves_failures_and_reprints(self):
+        self.write_plan(current_form=True)
+        plan = self.plan.read_bytes()
+        self.ledger.write_bytes(b"# Ledger\n")
+        target = self.plan.with_suffix(".pdf")
+        approval = "## today — PLAN APPROVED v1 — DISPOSABLE FIXTURE CONFIRMED\n".encode()
+
+        def print_once(ok=True, *, fallback=False):
+            def browser_print(command, **kwargs):
+                if ok:
+                    dest = next(arg.split("=", 1)[1] for arg in command if arg.startswith("--print-to-pdf="))
+                    Path(dest).write_bytes(b"%PDF-1.4 fixture invoice plan")
+                return subprocess.CompletedProcess(command, 0 if ok else 1, b"", b"")
+            output = io.StringIO()
+            with mock.patch.object(render_pdf, "find_browser", return_value=None if fallback else "/fixture"), \
+                    mock.patch.object(render_pdf, "subprocess", wraps=subprocess) as browser, \
+                    contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                browser.run.side_effect = browser_print
+                code = render_pdf.main(["render_pdf.py", str(self.plan), str(target)])
+            self.assertEqual(code, 3 if fallback else 0 if ok else 1, output.getvalue())
+            return output.getvalue().partition("Presentation receipt: ")[2].strip()
+
+        def approve(receipt):
+            planstate.run(self.project, "append-ledger", approval, presentation=receipt)
+
+        first = print_once()
+        original = target.read_bytes()
+        planstate.run(self.project, "plan", plan.replace(b"Sample plan", b"Altered plan"))
+        with self.assertRaisesRegex(planstate.Fail, "presentation|fingerprint"):
+            approve(first)
+        self.assertEqual(target.read_bytes(), original)
+        second = print_once()
+        with self.assertRaisesRegex(planstate.Fail, "presentation"):
+            approve(first)
+        print_once(ok=False)
+        with self.assertRaisesRegex(planstate.Fail, "presentation"):
+            approve(second)
+        self.assertEqual(target.read_bytes(), original)
+        before_failed_guard = print_once()
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(render_pdf.main(["render_pdf.py", str(self.plan), str(target),
+                                              "--name-map", str(self.base / "missing-map")]), 1)
+        with self.assertRaisesRegex(planstate.Fail, "presentation"):
+            approve(before_failed_guard)
+        third = print_once()
+        target.write_bytes(b"%PDF-substituted")
+        with self.assertRaisesRegex(planstate.Fail, "PDF changed"):
+            approve(third)
+        final = print_once()
+        approve(final)
+        planstate.run(self.project, "check-approval")
+        target.write_bytes(b"%PDF-after-approval")
+        with self.assertRaisesRegex(planstate.Fail, "PDF changed"):
+            planstate.run(self.project, "check-approval")
+        target.write_bytes(original)
+        planstate.run(self.project, "append-ledger", b"Owner note with an unfinished quotation:\n```text\n")
+        print_once(ok=False)
+        with self.assertRaisesRegex(planstate.Fail, "presentation"):
+            planstate.run(self.project, "check-approval")
+        planstate.run(self.project, "append-ledger", b"```\n")
+        # The documented no-browser path records the HTML and ignores an older PDF.
+        planstate.run(self.project, "plan", plan.replace(b"Plan version 1", b"Plan version 2"))
+        html_only = print_once(fallback=True)
+        planstate.run(self.project, "append-ledger", approval.replace(b"v1", b"v2"), presentation=html_only)
+        planstate.run(self.project, "check-approval")
 
     def test_review_era_forms_stop_before_printing_publication_or_approval(self):
         base = self.plan.read_text(encoding="utf-8")
@@ -123,6 +254,9 @@ class LegacyState(ScriptPath, MapFixture, unittest.TestCase):
         marked = [base.replace("<html>", '<html class="v2e-plan-%d">' % version) for version in (2, 3, 4)]
         unmarked = [base.replace("</body>", '<section id="%s"></section></body>' % section)
                     for section in ("access-review", "important-files", "outside-structure")]
+        unmarked += [base.replace("</body>", f'<{tag} id="{section}"></{tag}></body>')
+                     for tag, section in (("div", "important-files"), ("SECTION", "Access-Review"),
+                                          ("article", "OUTSIDE-STRUCTURE"))]
         for retired in marked + unmarked:
             self.plan.write_text(retired, encoding="utf-8")
             self.fingerprint_plan()

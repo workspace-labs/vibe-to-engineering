@@ -58,7 +58,7 @@ Read the platform-services guide when existing jobs, realtime, storage, notifica
 webhooks, search or other services need a structural home. Their existence earns the relevant
 rules; an example folder is never a reason to add the capability. The data, frontend, backend,
 lifecycle and coverage guides apply by the same due-at rule, within the migration boundary above.
-For an existing mail flow, follow §96 in the platform-services guide. Check normal logs, error logs and retained evidence for usable sign-in and reset links. Record only the exposure and its location.
+For an existing mail flow, trace where the project builds and sends its messages when mapping that responsibility.
 This skill's stricter read-only planning, data protection and approval rules still govern execution.
 
 ## File size has one home

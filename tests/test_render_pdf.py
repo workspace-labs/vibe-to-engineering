@@ -7,6 +7,7 @@ need one.
 Run from the repository root:  python3 -m unittest discover -s tests -v
 """
 
+from test_render_map import current_plan
 import contextlib
 import http.server
 import importlib.util
@@ -282,7 +283,7 @@ class RendererOutputSafety(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.tmp = Path(self.folder.name).resolve()
         self.html = self.tmp / "plan.html"
-        self.html.write_text("<!DOCTYPE html><html><body><p>Fixture plan</p></body></html>", encoding="utf-8")
+        self.html.write_bytes(current_plan("<p>Fixture plan</p>"))
         self.pdf = self.tmp / "plan.pdf"
         self.previous = b"previous PDF must survive a failed render"
         self.pdf.write_bytes(self.previous)

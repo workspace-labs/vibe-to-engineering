@@ -4,6 +4,10 @@
 
 - Removed the access review, code findings and masked source reader because the check missed most of the planted mistakes in a blind test. Plans still show the measured files and folders before and after the proposed changes.
 
+- Read project privacy rules before opening ordinary files. Use the four-part verdict for structural findings and ask about a documented choice that causes harm. Mail projects follow the same incidental reporting rule as other projects.
+- Record which plan was shown, check the source behind its planned moves and resume a saved checkpoint after an interruption. Older approved plans can still continue. Newly written plans need the current form and its scope statement on the cover.
+- Explain each owner decision in plain words, count retained destinations accurately on the map and put the approved scope beside the final result.
+
 ## [0.8.0-dev] - 2026-11-30
 
 - Mask pieces assembled by Ruby and PHP format calls in named arguments. Restrict the HTTP readability exception to complete methods, character sets and media types.

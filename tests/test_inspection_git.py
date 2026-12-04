@@ -56,10 +56,13 @@ class InspectionGit(Fixture):
             branch = git(["symbolic-ref", "--quiet", "--short", "HEAD"], cwd=project, ok=(0, 1))
             self.assertEqual(branch.returncode, 0)
             self.assertEqual(git(["rev-parse", "--verify", "HEAD"], cwd=project).stdout.strip().decode(), commit)
-            for command in ("log", "show"):
-                result = git([command, "--no-ext-diff", "--no-textconv", "--no-show-signature", "-1", "HEAD"],
-                             cwd=project)
-                self.assertIn(b"synthetic signed fixture", result.stdout)
+            recipe = (TOOL.parent.parent / "SKILL.md").read_text(encoding="utf-8")
+            self.assertIn("`log --format= --name-only -z` with "
+                          "`--no-ext-diff --no-textconv --no-show-signature`", recipe)
+            result = git(["log", "--format=", "--name-only", "-z", "--no-ext-diff",
+                          "--no-textconv", "--no-show-signature"], cwd=project)
+            self.assertEqual(result.stdout, b".gitattributes\0sample.txt\0")
+            self.assertEqual(result.stderr, b"")
 
         self.assertEqual(identities(project), before, "inspection changed a project or Git file")
         for marker in (filter_marker, signature_marker, hook_marker):

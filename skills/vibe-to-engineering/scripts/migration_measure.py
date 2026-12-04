@@ -151,7 +151,7 @@ def folder_row(label, old, new, total=False):
                format(delta, "+d") if delta else "0", change, change))
 
 
-def evidence_html(before, after, read_blob, baseline_label, final_label, outcome, names=None):
+def evidence_html(before, after, read_blob, baseline_label, final_label, outcome, names=None, *, scope="Folder changes and project checks in the approved plan."):
     """Build static HTML from checkpoint.tree_files mappings and the original outcome block."""
     old_sizes, new_sizes = file_measures(before, after, read_blob)
     old, old_total = folder_measures(old_sizes)
@@ -169,7 +169,7 @@ def evidence_html(before, after, read_blob, baseline_label, final_label, outcome
     rows.append(folder_row("Total", old_total, new_total, total=True))
     asset = Path(__file__).resolve().parents[1] / "assets" / "evidence-template.html"
     document = Template(asset.read_text(encoding="utf-8")).substitute(
-        baseline=html_text(baseline_label), final=html_text(final_label), outcome=html_text(outcome),
+        baseline=html_text(baseline_label), final=html_text(final_label), outcome=html_text(outcome), scope=html_text(scope),
         rows="\n".join(rows), tree=tree,
         removed=('<h3>Removed since baseline</h3><pre class="tree">' + removed + '</pre>') if removed else "")
     if names:

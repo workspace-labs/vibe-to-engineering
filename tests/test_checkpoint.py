@@ -108,6 +108,57 @@ class Contract(Fixture):
         self.assertEqual(self.git(p, "--git-dir=" + str(store), "rev-parse", "refs/checkpoints/00-baseline"), first)
         self.tool(p, "create", "Bad Label", expect=1)
 
+    def test_published_baseline_and_phase_recovery_commands(self):
+        # Exercise the commands in the resume recipe against permanent labels on disk.
+        # The skill interprets the approved scope and check records; the store does not.
+        reference = Path(__file__).resolve().parents[1] / "skills/vibe-to-engineering/references/recovery.md"
+        recovery = reference.read_text(encoding="utf-8").partition("### Resume a published checkpoint")[2]
+        commands = re.findall(r"`checkpoint.py ([^`]+)`", recovery.partition("## 4.")[0])
+        self.assertEqual(commands, ["list", "verify <label>", "diff <label>", "diff <previous> <label>"])
+
+        project = self.tmp / "project"
+        write(project / "app.txt", b"hello\n")
+        ledger = project / STATE / "ledger.md"
+        write(ledger, "## date — PLAN APPROVED v1 — DISPOSABLE FIXTURE CONFIRMED\n".encode())
+        baseline, phase = "00-baseline", "01-phase-1"
+        self.tool(project, "create", baseline)
+        published, _ = self.tool(project, "list")
+        self.assertIn(baseline, published)
+        self.tool(project, "verify", baseline)
+        self.tool(project, "diff", baseline)
+        self.assertEqual(self.tool(project, "list")[0], published)
+
+        with ledger.open("a", encoding="utf-8") as record:
+            record.write("Baseline checkpoint: 00-baseline\n## PHASE 1 STARTED\n")
+        (project / "app.txt").rename(project / "main.txt")
+        self.tool(project, "create", phase)
+        published, _ = self.tool(project, "list")
+        self.assertIn(phase, published)
+        self.tool(project, "verify", phase)
+        self.tool(project, "diff", phase)
+        delta, _ = self.tool(project, "diff", baseline, phase, expect=3)
+        self.assertIn("app.txt -> main.txt", delta)
+        self.assertIn("1 moved", delta)
+        # The same successful verify/current comparison cannot validate another phase's scope.
+        # A saved, unchanged checkpoint can contain entirely the wrong work.
+        with ledger.open("a", encoding="utf-8") as record:
+            record.write("## PHASE 1 COMPLETE\n## PHASE 2 STARTED\nPlanned move: main.txt -> lib/main.txt\n")
+        write(project / "unplanned.txt", b"unexpected change\n")
+        wrong = "02-phase-2"
+        self.tool(project, "create", wrong)
+        published, _ = self.tool(project, "list")
+        self.tool(project, "verify", wrong)
+        self.tool(project, "diff", wrong)
+        delta, _ = self.tool(project, "diff", phase, wrong, expect=3)
+        self.assertIn("unplanned.txt", delta)
+        self.assertNotIn("lib/main.txt", delta)
+
+        write(project / "main.txt", b"changed while waiting\n")
+        changed, _ = self.tool(project, "diff", wrong, expect=3)
+        self.assertIn("main.txt", changed)
+        self.assertEqual(self.tool(project, "list")[0], published)
+        self.assertNotIn("PHASE 2 COMPLETE", ledger.read_text())
+
     # ------------------------------------------------------------ G4 proven restorable
 
     def test_verify_passes_and_catches_a_damaged_store(self):

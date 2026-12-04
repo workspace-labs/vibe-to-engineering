@@ -1,10 +1,11 @@
 """Measure saved working files for the plan without opening protected files or following links."""
 from fnmatch import fnmatchcase
+from hashlib import sha256
 import os
 from pathlib import Path
 import stat
 
-from checkpoint import is_git_project
+from checkpoint import current_inventory_view, is_git_project, survey
 from gitrun import git
 from migration_measure import FileMeasure, measure_text
 from plan_changes import PlanError, path_key
@@ -212,7 +213,7 @@ def admit_project(project, names=None, extra=()):
         raise PlanError("cannot admit the inventory before Git reads the project ignore rules") from error
 
 
-def measure_saved(project, found, git_project=False, reader=None, names=None, extra=()):
+def measure_saved(project, found, git_project=False, reader=None, names=None, extra=(), identities=None):
     """Measure ordinary saved files after identifying aliases by inode and Git index object."""
     admitted = reader is not None
     reader = reader or ProjectReader(project, names)
@@ -245,8 +246,24 @@ def measure_saved(project, found, git_project=False, reader=None, names=None, ex
                             % display_path(path, reader.names))
         else:
             with reader.measuring(path):
-                entry = measure_text(reader.read(path))
+                data = reader.read(path)
+                entry = measure_text(data)
+                if identities is not None and entry.kind == "text":
+                    identities[path] = (entry.lines, sha256(data).hexdigest())
         result[path] = entry
     rule_paths = {path for path in reader.files if path.rsplit(b"/", 1)[-1].lower() == b".gitignore"}
     reader.verify(set(candidates) | secret_paths | rule_paths)
     return result
+
+
+def current_source_identities(project, labels, protected, names):
+    """Repeat the original privacy checks, reading only files that supply pending allocations."""
+    extra = protected_paths(project, names, protected)
+    reader = admit_project(project, names, extra=extra)
+    paths = {os.fsencode(names.disk_path(project, label) if names else label): label for label in labels}
+    with current_inventory_view(project) as (store, git_project):
+        found = survey(project, store, git_project)
+        selected = found._replace(files=sorted(paths.keys() & set(found.files)))
+        identities = {}
+        measure_saved(project, selected, git_project, reader=reader, extra=extra, identities=identities)
+    return {paths[path]: value for path, value in identities.items()}

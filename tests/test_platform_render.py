@@ -6,6 +6,7 @@ startup: Apple's CLT Python may create user cache files before script code runs.
 That macOS case proves no additional script-side changes, not native unsupported
 platform behavior or absence of interpreter-startup writes.
 """
+from test_render_map import current_plan
 import contextlib
 import hashlib
 import io
@@ -40,7 +41,7 @@ class RendererPlatform(unittest.TestCase):
             project = base / "project"
             project.mkdir()
             html, pdf = project / "plan.html", project / "plan.pdf"
-            html.write_bytes(b"<!DOCTYPE html><p>Example</p>")
+            html.write_bytes(current_plan("<p>Example</p>"))
             pdf.write_bytes(b"previous PDF")
             name_map = base / "private-map.json"
             name_map.write_text('{"fixture browser log":"private-log"}', encoding="utf-8")
@@ -86,7 +87,7 @@ class RendererPlatform(unittest.TestCase):
         # This mocks only the platform predicate; it makes no native macOS claim.
         with tempfile.TemporaryDirectory(prefix="v2e-render-markup-") as folder:
             html, pdf = Path(folder) / "plan.html", Path(folder) / "plan.pdf"
-            html.write_text("<!DOCTYPE html><p>{{PROJECT}}</p>", encoding="utf-8")
+            html.write_bytes(current_plan("<p>{{PROJECT}}</p>"))
             error = io.StringIO()
             with mock.patch.object(platformgate.sys, "platform", "darwin"), \
                     mock.patch.object(render_pdf, "find_browser", side_effect=AssertionError("browser lookup")), \
@@ -200,7 +201,7 @@ class PreapprovalTools(unittest.TestCase):
             state = project / ".vibe-to-engineering"
             state.mkdir()
             html, pdf = state / "plan.html", state / "plan.pdf"
-            html.write_text("<!DOCTYPE html><p>Sample</p>", encoding="utf-8")
+            html.write_bytes(current_plan("<p>Sample</p>"))
             fixture = project / "browser"
             fixture.touch()
             fixture.chmod(0o700)

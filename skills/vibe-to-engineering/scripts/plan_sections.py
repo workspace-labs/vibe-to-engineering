@@ -18,7 +18,7 @@ class EarlierPlan(PublicFormError):
 
 def check_form_tag(tag, attrs):
     """Check the form marker and recognize old sections even when the marker is missing."""
-    if tag == "section" and attrs.get("id") in ("important-files", "outside-structure", "access-review"):
+    if (attrs.get("id") or "").casefold() in ("important-files", "outside-structure", "access-review"):
         raise EarlierPlan()
     if tag != "html":
         return False
@@ -37,19 +37,29 @@ class FormCheck(HTMLParser):
         self.found_scope = False
         self.scope_tail = ""
         self.ignored_element = None
+        self.cover_depth = 0
 
     def handle_starttag(self, tag, attrs):
-        if check_form_tag(tag, dict(attrs)):
+        attrs = dict(attrs)
+        if tag == "section":
+            if self.cover_depth:
+                self.cover_depth += 1
+            elif attrs.get("id") == "summary" and "sheet" in (attrs.get("class") or "").split():
+                self.cover_depth = 1
+                self.scope_tail = ""
+        if check_form_tag(tag, attrs):
             self.current_form = True
         if self.ignored_element is None and tag in ("head", "style", "script", "template"):
             self.ignored_element = tag
 
     def handle_endtag(self, tag):
+        if tag == "section" and self.cover_depth:
+            self.cover_depth -= 1
         if tag == self.ignored_element:
             self.ignored_element = None
 
     def handle_data(self, text):
-        if self.current_form and not self.found_scope and self.ignored_element is None:
+        if self.cover_depth and self.current_form and not self.found_scope and self.ignored_element is None:
             # Inline markup can split the sentence. Keep only enough text to match the next piece.
             words = re.sub(r"[ \t\r\n\f]+", " ", self.scope_tail + text)
             self.found_scope = SCOPE_SENTENCE in words
@@ -62,7 +72,10 @@ class FormCheck(HTMLParser):
                                   "Restore the sentence from the current plan template.")
 
 
-def check_plan_form(document):
+def check_plan_form(document, *, require_current=False):
     parser = FormCheck()
     parser.feed(document)
     parser.close()
+    if require_current and not parser.current_form:
+        raise PublicFormError("Use the current plan template. Only an already approved older plan can omit its marker.")
+    return parser.current_form

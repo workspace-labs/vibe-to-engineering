@@ -1,4 +1,5 @@
 """Inventory depth, macOS key privacy, and the boundary between private state and the project's index."""
+from test_render_map import current_plan
 import contextlib
 import io
 import os
@@ -71,7 +72,9 @@ class NativeState(Fixture):
                 if "--saved-only" not in args:
                     self.assertRegex(out, r"node_modules/\s+\[ignored — 1 file\]")
 
-    def plan(self, project, operation, content=b"synthetic record\n"):
+    def plan(self, project, operation, content=None):
+        if content is None:
+            content = current_plan() if operation == "plan" else b"synthetic record\n"
         return subprocess.run([sys.executable, "-IB", str(SCRIPTS / "planstate.py"),
                                "--project", str(project), operation], input=content, env=self.env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15)

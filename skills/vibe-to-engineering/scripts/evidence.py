@@ -690,7 +690,8 @@ def enroll_runner(program, with_path=(), ask=None, out=None):
         except Fail:
             pass  # a manual enrollment can replace a malformed entry in a valid registry
     args, _ = PROBES[kind]
-    print("vibe-to-engineering runner enrollment — the identity disclosed before anything runs:", file=out)
+    print("If you approve, I will run %s once to check it and, if it passes, remember this exact "
+          "program for your migration checks." % kind, file=out)
     print("  runner:  %s" % kind, file=out)
     print("  path:    %s (resolved)" % resolved, file=out)
     print("  size:    %d bytes" % size, file=out)

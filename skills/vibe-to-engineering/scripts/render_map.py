@@ -27,7 +27,7 @@ if os.name == "posix":
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # support isolated Python (-I)
 import render_pdf
 from plan_sections import FormCheck, PublicFormError
-from plan_measure import is_secret
+from plan_measure import current_source_identities, is_secret
 from migration_measure import measure_text
 from mappair import MAP_HTML, MAP_PDF, PENDING_PAIR, check_pending, publish_pair, recover_pair
 from private_names import load_name_map
@@ -58,6 +58,8 @@ class PlanEntries(FormCheck):
         self.phases, self.paths = [], set()
         self.versions, self.new_files = set(), {}
         self.allocations = {}
+        self.measurements = {}
+        self.protected = []
         self.kind, self.pieces, self.badge = None, [], False
         self.path_cell = False
         self.has_new_files_table = self.in_new_files = False
@@ -70,6 +72,13 @@ class PlanEntries(FormCheck):
         if tag == "br" and self.kind == "td":
             self.pieces.append("\n")
         attrs = dict(attrs)
+        if tag == "html" and "data-v2e-measurements" in attrs:
+            record = json.loads(attrs["data-v2e-measurements"])
+            if (not isinstance(record, dict) or not isinstance(record.get("files"), dict)
+                    or not isinstance(record.get("protected"), list)
+                    or not all(isinstance(path, str) for path in record["protected"])):
+                raise Fail("the plan needs its original file measurements; measure and present it again")
+            self.measurements, self.protected = record["files"], record["protected"]
         classes = (attrs.get("class") or "").split()
         if tag == "table" and attrs.get("id") == "new-files":
             if self.has_new_files_table:
@@ -138,6 +147,45 @@ class PlanEntries(FormCheck):
                 phase, lines = int(exact[1]), int(exact[2].replace(",", ""))
                 self.allocations[path] = (phase, lines, lines)
         self.new_files[path] = (row[1], evidence == "exact")
+
+
+    def check_sources(self, project, names, ledger, version, fingerprint, progress=None):
+        """Before the baseline or a new phase, confirm the bytes behind its still-pending ranges."""
+        if not self.current_form:
+            return  # Previously approved unmarked plans did not record content identities.
+        progress = progress or phase_states(ledger, version, fingerprint, (n for n, _ in self.phases))
+        if any(state in ("Now", "Failed") for state in progress.states.values()):
+            return  # An interrupted phase can contain the changes it was approved to make.
+        counts = {}
+        for path, value in self.measurements.items():
+            if (not isinstance(value, list) or len(value) != 2 or type(value[0]) is not int
+                    or value[0] < 0 or not isinstance(value[1], str) or not re.fullmatch(r"[0-9a-f]{64}", value[1])):
+                raise Fail("the plan needs its original file measurements; measure and present it again")
+            counts[path] = value[0]
+        affected = {}
+        for destination, (old_lines, _) in self.new_files.items():
+            if old_lines == "none":
+                continue
+            if destination not in self.allocations:
+                raise Fail("the plan is missing a phase for " + destination)
+            number = self.allocations[destination][0]
+            if number not in progress.states:
+                raise Fail("the plan names an unknown phase for " + destination)
+            if progress.states[number] != "Waiting":
+                continue
+            for link in parse_old_lines(old_lines, counts, destination):
+                description = "Phase %d, %s (lines %d–%d)" % (number, destination, link.start, link.end)
+                affected.setdefault(link.source, []).append(description)
+        if affected:
+            actual = current_source_identities(project, affected, self.protected, names)
+            differences = [path + " → " + ", ".join(rows) for path, rows in affected.items()
+                           if actual.get(path) != tuple(self.measurements[path])]
+            if differences:
+                message = ("Your files changed after this plan was measured. Check the affected lines, "
+                           "show the revised plan and ask for approval again: " + "; ".join(differences))
+                if names:
+                    names.check_text(message)
+                raise PublicFormError(message)
 
 
 def regular_file(path, missing_ok=False):
@@ -880,7 +928,7 @@ def summary(data, progress):
     count = sum(len(phase["files"]) for phase in data["phases"] if states[phase["number"]] == "Done")
     total = sum(len(phase["files"]) for phase in data["phases"])
     facts = (("Status", status), ("Current phase", "Phase %s" % current if current and not progress.outcome else "—"),
-             ("New files done", "%s of %s" % (count, total)), ("Next stop", gate))
+             ("Planned files done", "%s of %s" % (count, total)), ("Next stop", gate))
     return '<div class="summary">' + "".join(f'<div class="fact"><span>{label}</span><strong>{value}</strong></div>'
                                                 for label, value in facts) + "</div>"
 
@@ -943,6 +991,9 @@ def render_locked(project, state, directory, names):
         validate_map(data, plan)
         fingerprint = git(["hash-object", "--no-filters", "--stdin"], cwd=project,
                           stdin=inputs[PLAN]).stdout.decode("ascii").strip()
+        if plan.current_form:
+            from mapledger import check_approved_presentation
+            check_approved_presentation(project, inputs[LEDGER].decode("utf-8"), data["plan_version"], fingerprint)
         if data["plan_fingerprint"] != fingerprint:
             raise Fail("plan fingerprint does not match the current plan HTML")
     except (KeyError, TypeError) as error:
@@ -955,7 +1006,13 @@ def render_locked(project, state, directory, names):
         relative = names.disk_path(project, path) if names else path
         return actual_lines(project, relative, plan.current_form)
 
-    if not progress.started:
+    if plan.current_form:
+        plan.check_sources(project, names, inputs[LEDGER].decode("utf-8"), data["plan_version"], fingerprint, progress)
+        for source in data["sources"]:
+            original = plan.measurements.get(source["path"])
+            if not original or original[0] != source["lines"]:
+                raise Fail("source line count differs from the approved measurement for " + source["path"])
+    elif not progress.started:
         for source in data["sources"]:
             path = source["path"]
             measured = count_file(path)
@@ -984,7 +1041,7 @@ def render_locked(project, state, directory, names):
     with tempfile.TemporaryDirectory(prefix=".v2e-map-", dir=state) as scratch:
         draft_html, draft_pdf = Path(scratch) / MAP_HTML, Path(scratch) / MAP_PDF
         draft_html.write_text(document, encoding="utf-8")
-        code = render_pdf.main(["render_pdf.py", str(draft_html), str(draft_pdf)])
+        code = render_pdf.print_map(["render_pdf.py", str(draft_html), str(draft_pdf)])
         if code:
             return code
         state_paths(project)

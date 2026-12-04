@@ -1,4 +1,5 @@
 """Use the public planning command on a disposable project and inspect the published bytes."""
+from test_render_map import current_plan
 import os
 from pathlib import Path
 import subprocess
@@ -20,20 +21,24 @@ class PlanPublication(unittest.TestCase):
         self.project.mkdir()
         self.state = self.project / ".vibe-to-engineering"
 
-    def call(self, operation, data=b"", ok=True):
+    def call(self, operation, data=b"", ok=True, *args):
         result = subprocess.run([sys.executable, "-IB", str(SCRIPTS / "planstate.py"),
-                                 "--project", str(self.project), operation], input=data,
+                                 "--project", str(self.project), operation, *args], input=data,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=15)
         self.assertEqual(result.returncode == 0, ok, result.stderr)
         return result.stderr
 
     def test_current_explicit_fixture_approval_is_required_even_without_a_map(self):
-        plan = b"<p>Plan version 1</p>"
+        plan = current_plan()
         self.call("plan", plan)
-        fingerprint = subprocess.check_output(["/usr/bin/git", "hash-object", "--stdin"],
-                                              input=plan, cwd=self.project).strip()
-        self.call("append-ledger", b"Plan fingerprint: " + fingerprint +
-                  "\n## date — PLAN APPROVED v1 — PLAN ONLY\n".encode())
+        html = self.state / "Engineering-Migration-Plan.html"
+        rendered = subprocess.run([sys.executable, "-IB", str(SCRIPTS / "render_pdf.py"),
+                                   str(html), str(html.with_suffix(".pdf"))], capture_output=True,
+                                  env=dict(os.environ, V2E_BROWSER=str(self.root / "absent-browser")))
+        self.assertEqual(rendered.returncode, 3, rendered.stderr)
+        receipt = rendered.stdout.decode().split("Presentation receipt: ")[1].strip()
+        self.call("append-ledger", "\n## date — PLAN APPROVED v1 — PLAN ONLY\n".encode(),
+                  True, "--presentation", receipt)
         self.assertIn(b"PLAN ONLY", self.call("check-approval", ok=False))
         self.call("append-ledger", "## date — DISPOSABLE FIXTURE CONFIRMED — ready\n"
                   "Owner: this is disposable and all secrets are synthetic.\n".encode())
@@ -47,8 +52,8 @@ class PlanPublication(unittest.TestCase):
                          [".gitignore", "Engineering-Migration-Plan.html", "ledger.md"])
 
     def test_normal_publication_appends_and_refuses_ambiguous_existing_records(self):
-        self.call("plan", b"v1")
-        self.call("plan", b"v2")
+        self.call("plan", current_plan("v1"))
+        self.call("plan", current_plan("v2"))
         self.call("append-ledger", b"first")
         self.call("append-ledger", b"second\n")
         self.assertEqual((self.state / "ledger.md").read_bytes(), b"first\nsecond\n")
@@ -68,13 +73,13 @@ class PlanPublication(unittest.TestCase):
                 alias = self.root / name
                 os.link(source, alias)
                 before = source.read_bytes()
-                self.assertIn(b"single", self.call(operation, b"third", ok=False))
+                self.assertIn(b"single", self.call(operation, current_plan("third"), ok=False))
                 self.assertEqual(source.read_bytes(), before)
                 self.assertEqual(alias.read_bytes(), before)
                 alias.unlink()
 
     def test_state_replacement_at_publication_preserves_both_directories(self):
-        self.call("plan", b"original")
+        self.call("plan", current_plan("original"))
         sys.path.insert(0, str(SCRIPTS))
         try:
             import planstate
@@ -92,7 +97,7 @@ class PlanPublication(unittest.TestCase):
                 successor.rename(self.state)
         with mock.patch.object(planstate, "exchange", side_effect=change_after_exchange):
             with self.assertRaisesRegex(planstate.Fail, "state directory changed"):
-                planstate.run(self.project, "plan", b"proposed")
+                planstate.run(self.project, "plan", current_plan("proposed"))
         self.assertEqual((self.state / planstate.PLAN).read_bytes(), b"successor")
-        self.assertEqual((previous / planstate.PLAN).read_bytes(), b"original")
+        self.assertEqual((previous / planstate.PLAN).read_bytes(), current_plan("original"))
         self.assertEqual(sorted(p.name for p in previous.iterdir()), [".gitignore", planstate.PLAN])

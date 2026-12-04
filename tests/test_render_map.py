@@ -6,6 +6,7 @@ from copy import deepcopy
 from html import escape
 import importlib.util
 import io
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -28,6 +29,11 @@ APPROVAL = "PLAN APPROVED v1"
 ALL_GREEN = "VIBE-TO-ENGINEERING — ALL GREEN"
 PDF_FIXTURE = b"%PDF-1.4\nfixture\n"
 SCOPE_SENTENCE = "vibe prepares your folders. It does not check your code for mistakes or security problems."
+
+
+def current_plan(content=""):
+    return ('<!DOCTYPE html><html class="v2e-plan-5"><body><section class="sheet" id="summary"><p>'
+            + SCOPE_SENTENCE + '</p><p>Plan version 1</p></section>' + content + '</body></html>').encode()
 
 
 class MapFixture:
@@ -108,6 +114,10 @@ class MapFixture:
             for phase in self.specification["phases"]
         )
         form_class = ' class="v2e-plan-5"' if current_form else ''
+        if current_form:
+            measurements = {source["path"]: [source["lines"], hashlib.sha256(
+                (self.project / source["path"]).read_bytes()).hexdigest()] for source in sources}
+            form_class += ' data-v2e-measurements="%s"' % escape(json.dumps({"files": measurements, "protected": []}))
         scope = '<p>' + SCOPE_SENTENCE + '</p>' if current_form else ''
         self.plan.write_text(
             '<!DOCTYPE html><html' + form_class + '><head><meta charset="utf-8"><title>Sample plan</title></head><body>'
@@ -132,7 +142,13 @@ class MapFixture:
         for index, event in enumerate(events):
             if event in fingerprints:
                 entries.append("Plan fingerprint: `%s`\n\n" % fingerprints[event])
+            presented = event in fingerprints and b"v2e-plan-5" in self.plan.read_bytes()
+            if presented:
+                entries.append("Plan presentation: %s %s html-only\n" % ("1" * 32, fingerprints[event]))
             entries.append("## 2026-11-21T10:00:%02dZ — %s — synthetic event\n\n" % (index, event))
+            if presented:
+                entries[-1] = entries[-1].rstrip("\n") + "\n"
+                entries.append("Approved presentation: %s\n" % ("1" * 32))
         self.ledger.write_text("".join(entries) + body, encoding="utf-8")
 
     def write_mapping(self):
@@ -152,8 +168,10 @@ class MapPortable(MapUpdateCases, MapFixture, unittest.TestCase):
         super().setUp()
         spec = importlib.util.spec_from_file_location("render_map_under_test", str(SCRIPT))
         self.renderer = importlib.util.module_from_spec(spec)
-        with mock.patch.object(sys, "path", [str(SCRIPTS)] + sys.path):
-            spec.loader.exec_module(self.renderer)
+        script_path = mock.patch.object(sys, "path", [str(SCRIPTS)] + sys.path)
+        script_path.start()
+        self.addCleanup(script_path.stop)
+        spec.loader.exec_module(self.renderer)
         profile = mock.patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home)})
         profile.start()
         self.addCleanup(profile.stop)
@@ -166,7 +184,7 @@ class MapPortable(MapUpdateCases, MapFixture, unittest.TestCase):
     def run_map(self, renderer=None, **gate):
         output = io.StringIO()
         with mock.patch.object(self.renderer, "require_supported_platform", **gate), \
-                mock.patch.object(self.renderer.render_pdf, "main", side_effect=renderer or self.fake_pdf) as pdf, \
+                mock.patch.object(self.renderer.render_pdf, "print_map", side_effect=renderer or self.fake_pdf) as pdf, \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
             code = self.renderer.main([str(SCRIPT), "--project", str(self.project)])
         return code, output.getvalue(), pdf
@@ -985,6 +1003,11 @@ class MapPortable(MapUpdateCases, MapFixture, unittest.TestCase):
         self.write_plan(current_form=True)
         self.write_mapping()
         self.write_ledger(APPROVAL)
+        # Native disk admission is covered by MapRenderer. This fixture also runs on Windows.
+        identities = {"src/large.py": (20, hashlib.sha256(large.read_bytes()).hexdigest())}
+        checker = mock.patch.object(self.renderer, "current_source_identities", return_value=identities)
+        checker.start()
+        self.addCleanup(checker.stop)
         self.assert_states(self.map_text(), "Waiting", "Waiting")
 
         self.write_ledger(APPROVAL, "PHASE 1 COMPLETE")
@@ -1053,7 +1076,7 @@ class MapPortable(MapUpdateCases, MapFixture, unittest.TestCase):
         theme.write_text('@import "https://example.invalid/theme.css";', encoding="utf-8")
         self.seed_approved_copy()
         before = self.snapshot_state()
-        real_pdf = self.renderer.render_pdf.main
+        real_pdf = self.renderer.render_pdf.print_map
         with mock.patch.object(self.renderer.render_pdf, "require_supported_platform"), \
                 mock.patch.object(self.renderer.render_pdf, "find_browser") as browser:
             code, output, _ = self.run_map(renderer=real_pdf)
@@ -1257,6 +1280,72 @@ class MapPortable(MapUpdateCases, MapFixture, unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "darwin", "native macOS browser render")
 class MapRenderer(MapFixture, unittest.TestCase):
+    def measured_plan(self, protected=()):
+        import plan_trees
+        draft = plan_trees.build_plan(self.project, [], extra=protected)
+        self.write_plan(current_form=True)
+        # Fill the generated form with this fixture's two allocated phases.
+        measured_tag = re.search(r"<html [^>]*>", draft)[0]
+        self.plan.write_text(re.sub(r"<html [^>]*>", lambda _: measured_tag, self.plan.read_text(), count=1))
+        self.fingerprint_plan()
+        self.write_mapping()
+        self.write_ledger(APPROVAL, "DISPOSABLE FIXTURE CONFIRMED")
+        return draft
+
+    def test_changed_allocations_before_baseline_and_next_phase(self):
+        with mock.patch.object(sys, "path", [str(SCRIPTS)] + sys.path), mock.patch.dict(os.environ, HOME=str(self.home)):
+            import planstate
+            import render_map
+            original = b"flow step\n" * 12 + b"save step\n" * 8
+            swapped = b"save step\n" * 8 + b"flow step\n" * 12
+            source = self.project / "src/large.py"
+            source.write_bytes(original)
+            unrelated = self.project / "notes"
+            unrelated.write_text("first")
+            self.measured_plan()
+            unrelated.write_text("other")
+            planstate.run(self.project, "check-approval")
+            source.write_bytes(swapped)
+            with self.assertRaisesRegex(ValueError, r"src/large.py.*Phase 1, src/flow.py.*Phase 2, src/records.py"):
+                planstate.run(self.project, "check-approval")
+            with self.assertRaisesRegex(ValueError, "show the revised plan"):
+                render_map.render_project(self.project)
+            # In-progress work can legitimately move a source. Once done, recheck the next phase's rows.
+            self.write_ledger(APPROVAL, "DISPOSABLE FIXTURE CONFIRMED", "PHASE 1 STARTED")
+            planstate.run(self.project, "check-approval")
+            self.write_ledger(APPROVAL, "DISPOSABLE FIXTURE CONFIRMED", "PHASE 1 STARTED", "PHASE 1 COMPLETE")
+            with self.assertRaisesRegex(ValueError, r"Phase 2, src/records.py") as changed:
+                planstate.run(self.project, "check-approval")
+            self.assertNotIn("Phase 1", str(changed.exception))
+            # The owner can approve newly measured, updated allocations without undoing Phase 1.
+            first_version = self.ledger.read_text()
+            self.specification["plan_version"] = "2"
+            self.specification["sources"][0]["parts"][0]["to"] = 8
+            self.specification["sources"][0]["parts"][1]["from"] = 9
+            self.measured_plan()
+            self.ledger.write_text(first_version)
+            with self.assertRaisesRegex(planstate.Fail, "approval"):
+                planstate.run(self.project, "check-approval")
+            self.write_ledger("PLAN APPROVED v2", "DISPOSABLE FIXTURE CONFIRMED")
+            self.ledger.write_text(first_version + self.ledger.read_text())
+            planstate.run(self.project, "check-approval")
+
+    def test_source_recheck_respects_declared_secret_and_new_alias(self):
+        with mock.patch.object(sys, "path", [str(SCRIPTS)] + sys.path), mock.patch.dict(os.environ, HOME=str(self.home)):
+            import planstate
+            from test_plan_measure import forbid_file_opens
+            secret = self.project / "season.txt"
+            secret.write_bytes(b"made-up fixture value")
+            source = self.project / "src/large.py"
+            with forbid_file_opens(secret):
+                draft = self.measured_plan(protected=(b"season.txt",))
+                self.assertNotIn(hashlib.sha256(b"made-up fixture value").hexdigest(), draft)
+                planstate.run(self.project, "check-approval")
+                source.unlink()
+                os.link(secret, source)
+                with self.assertRaisesRegex(ValueError, "src/flow.py"):
+                    planstate.run(self.project, "check-approval")
+
     def test_printed_map_accepts_solid_and_dashed_connector_image(self):
         if not os.environ.get("V2E_BROWSER"):
             if os.environ.get("V2E_REQUIRE_MATRIX"):

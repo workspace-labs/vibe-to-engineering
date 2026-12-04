@@ -48,7 +48,20 @@ class Decisions(unittest.TestCase):
         self.expect("Standard", "Follow project decision", "conflicting local decision")
         self.expect("Diagnosis", "No finding", "layout preference only")
         self.expect("Verdict", "NO MIGRATION REQUIRED", "no findings", "minor findings only")
-        self.expect("Verdict", "Design read-only", "material structural finding")
+        self.expect("Verdict", "Apply the four-part verdict", "material structural finding")
+        verdict = self.rows["Verdict", "material structural finding"][1]
+        self.assertIn("references/engineering-standard.md §4 before design", verdict)
+        self.assertIn("Design only when all four hold", verdict)
+        self.assertIn("Otherwise report NO MIGRATION REQUIRED", verdict)
+        self.expect("Standard", "Wait for owner", "documented choice causes evidenced harm")
+
+    def test_inspection_classifies_inputs_before_any_broad_read(self):
+        inspect = self.skill.split("## 1. INSPECT (read-only)", 1)[1].split("## 2.", 1)[0]
+        first = inspect.strip().split("\n\n", 1)[0]
+        for rule in ("privacy instructions first", "Never batch a rules read with a content read",
+                     "names and sizes only or ask", "out of tool output"):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, first)
 
     def test_ledger_tree_abstraction_and_final_outcomes(self):
         self.expect("Resume", "Wait at next gate", "phase completed")

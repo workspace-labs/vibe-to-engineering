@@ -269,7 +269,8 @@ class RunnerIdentity(unittest.TestCase):
                 code, shown, report = self.enroll_cli("sh", home, approve=approve)
                 self.assertEqual(code, 2, report)
                 self.assertIsNone(self.registry(home))           # nothing was written
-                self.assertIn("sha256:", shown)                  # the identity was disclosed first
+                self.assertTrue(shown.startswith("If you approve, I will run sh once to check it"))
+                self.assertIn("sha256:", shown)                  # identity shown before approval
                 self.assertIn(os.path.realpath("/bin/sh"), shown)
                 self.assertIn("not approved", report)
         with self.subTest("the approval word enrolls exactly the disclosed identity"):

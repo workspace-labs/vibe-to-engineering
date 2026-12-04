@@ -168,6 +168,46 @@ def current_approval(ledger, version, fingerprint, *, require_open=False):
     return lines, events, run, run_start, last, fingerprints
 
 
+PRESENTATION = "Plan presentation: "
+APPROVED_PRESENTATION = "Approved presentation: "
+PLAN_PDF = "Engineering-Migration-Plan.pdf"
+
+
+def check_presentation(project, lines, fingerprint, token, *, approved_line=None):
+    """Match the agent's presentation receipt to the actual documents and its approval."""
+    import hashlib
+    from render_map import project_file
+    from checkpoint import STATE_DIR
+
+    # These lines are reserved to the publisher, including inside an unfinished owner note.
+    records = [(index, row[len(PRESENTATION):].split()) for index, row in enumerate(lines)
+               if row.startswith(PRESENTATION)]
+    if not records:
+        raise Fail("Present this plan again before recording or using its approval.")
+    index, fields = records[-1]
+    if (len(fields) != 3 or not re.fullmatch(r"[0-9a-f]{32}", token or "")
+            or fields[:2] != [token, fingerprint]
+            or (approved_line is not None and index >= approved_line)):
+        raise Fail("The plan presentation changed. Show the current document and ask for approval again.")
+    if fields[2] != "html-only":
+        try:
+            with project_file(project, (STATE_DIR, PLAN_PDF)) as source:
+                actual = hashlib.sha256(source.read()).hexdigest()
+        except OSError as error:
+            raise Fail("The presented PDF is unavailable. Present the plan again.") from error
+        if actual != fields[2]:
+            raise Fail("The presented PDF changed. Present the plan again.")
+
+
+def check_approved_presentation(project, ledger, version, fingerprint):
+    lines, events, _, _, approved, _ = current_approval(ledger, version, fingerprint)
+    line = events[approved][0]
+    token = lines[line + 1] if line + 1 < len(lines) else ""
+    if not token.startswith(APPROVED_PRESENTATION):
+        raise Fail("Present this plan again and record the owner's approval of that document.")
+    check_presentation(project, lines, fingerprint, token[len(APPROVED_PRESENTATION):], approved_line=line)
+
+
 def phase_states(ledger, version, fingerprint, numbers):
     lines, events, run, run_start, last, fingerprints = current_approval(ledger, version, fingerprint)
     states = dict.fromkeys(numbers, "Waiting")

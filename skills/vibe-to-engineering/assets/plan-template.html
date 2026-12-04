@@ -186,7 +186,7 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
 
   <div class="tiles">
     <div class="tile"><b>{{MATERIAL_COUNT}}</b><span>material findings (plus {{MINOR_COUNT}} minor, not acted on)</span></div>
-    <div class="tile"><b>{{PHASE_COUNT}}</b><span>phases, each approved separately</span></div>
+    <div class="tile"><b>{{PHASE_COUNT}}</b><span>phases, with a stop between each</span></div>
     <div class="tile"><b>{{FILES_TOUCHED}}</b><span>files moved, split or edited across the plan</span></div>
   </div>
 
@@ -211,7 +211,7 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
 
   <div class="authorize">
     <p class="eyebrow">What your approval authorizes</p>
-    <p>Approval records this plan version and generates the Migration Map. Creating and verifying the recovery baseline and starting <b>Phase 1</b> also require your explicit confirmation that this project is disposable and uses synthetic secrets. The current plan must still match the approved copy. You decide separately whether to enroll a runner for checks. Ignored files and nested repositories are outside checkpoint recovery; checkpoints are not a comprehensive backup of secrets or user data. These protected files stay untouched. Every later phase waits for its own approval. The product's behavior stays the same, nothing is committed or published, and nothing is deleted without a saved copy.</p>
+    <p>Approving this version lets me make your map. To try moving files, I need a disposable copy you can throw away, with made-up keys (synthetic secrets) and no real data. If you confirm that, I can save a recovery copy, check it and start the first phase. You choose separately whether to allow each program that runs your checks. Ignored files and nested repositories are outside checkpoint recovery; checkpoints are not a comprehensive backup of secrets or user data. These protected files stay untouched. Every later phase waits for its own approval. The product's behavior stays the same, nothing is committed or published, and nothing is deleted without a saved copy.</p>
   </div>
 </section>
 
@@ -495,9 +495,9 @@ pre.record { font-family: var(--mono); font-size: 7.8pt; line-height: 1.4; white
     <h2><span class="n">8</span>Approval</h2>
     <div class="approval">
       <p class="eyebrow">Status: AWAITING HUMAN APPROVAL</p>
-      <p>To approve this plan, reply:</p>
+      <p>Approving this version lets me make your map. You can reply:</p>
       <p class="reply">approve plan v{{PLAN_VERSION}}</p>
-      <p>Approval records this plan version and generates the Migration Map. The recovery baseline and Phase 1 also require your explicit confirmation that this project is disposable and uses synthetic secrets. The same checks apply when you resume. You decide separately whether to enroll a runner. To revise the plan, say what should change and review the new version.</p>
+      <p>To try moving files, confirm you have a disposable copy with made-up keys (synthetic secrets) and no real data. Then I can save a recovery copy, check it and start the first phase. You decide separately which programs may run your checks. To change the plan, tell me which moves you want to reconsider.</p>
       <p class="lead">Plan file: <span class="path">.vibe-to-engineering/Engineering-Migration-Plan.html</span> · its fingerprint and your approval are recorded in <span class="path">.vibe-to-engineering/ledger.md</span></p>
     </div>
   </div>

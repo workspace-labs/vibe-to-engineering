@@ -18,7 +18,21 @@ class MapUpdateCases:
                 if event:
                     events.append(event)
                 self.write_ledger(*events)
-                self.assertIn("<span>New files done</span><strong>%d of 2</strong>" % done, self.map_text())
+                self.assertIn("<span>Planned files done</span><strong>%d of 2</strong>" % done, self.map_text())
+
+    def test_retained_file_counts_as_planned_destination(self):
+        kept = self.specification["sources"][0]["path"]
+        file = self.specification["phases"][0]["files"][0]
+        file["path"] = kept
+        file["from"].append({"part": "record", "exact": True})
+        self.specification["phases"].pop()
+        self.write_plan()
+        self.write_mapping()
+        self.write_ledger("PLAN APPROVED v1", "PHASE 1 COMPLETE")
+        self.seed_approved_copy()
+        text = self.map_text()
+        self.assertIn("<span>Planned files done</span><strong>1 of 1</strong>", text)
+        self.assertNotIn("New files done", text)
 
     def test_round2_v08_approved_allocation_is_required_before_first_archive(self):
         self.map_text()

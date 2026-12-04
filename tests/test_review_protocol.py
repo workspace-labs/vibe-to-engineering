@@ -9,6 +9,21 @@ SKILL = ROOT / "skills" / "vibe-to-engineering" / "SKILL.md"
 
 
 class ReviewProtocol(unittest.TestCase):
+    def test_resume_reconciles_saved_checkpoints_before_repeating_a_step(self):
+        skill = SKILL.read_text(encoding="utf-8")
+        reference = (SKILL.parent / "references" / "recovery.md").read_text(encoding="utf-8")
+        start = skill.split("2. **Resume if a migration exists.**")[1].split("3. Otherwise")[0]
+        baseline = skill.split("## 6. CREATE + VERIFY BACKUP")[1].split("## 7.")[0]
+        phase = skill.split("## 7. PHASE n")[1].split("## 8.")[0]
+        for entry in (start, baseline, phase):
+            self.assertIn("recovery.md#resume-a-published-checkpoint", entry)
+        steps = reference.split("### Resume a published checkpoint")[1].split("## 4.")[0]
+        for required in ("checkpoint.py list", "current run", "verify <label>", "diff <label>",
+                         "diff <previous> <label>", "00-baseline-checked", "PHASE n STARTED",
+                         "approved checks", "stop", "next approval"):
+            with self.subTest(required=required):
+                self.assertIn(required, steps)
+
     def test_status_three_restore_names_the_exceptions_and_stops(self):
         section = SKILL.read_text(encoding="utf-8").split("**Restoring is never automatic.**", 1)[1].split("## 9.", 1)[0]
         forms = re.findall(r"```\nRESTORED <label>\n(.+?)\n```", section, re.S)

@@ -17,7 +17,7 @@ import planstate
 import render_pdf
 from final_checkpoint import DISK_MARK, FINAL_LABEL, RECEIPT, receipt_bytes, require_disk
 from gitrun import Fail, blob_id, git
-from mapledger import (FINAL_OUTCOMES, approval_runs, ledger_headings, unfenced_lines, update_warnings,
+from mapledger import (FINAL_OUTCOMES, approval_runs, current_approval, ledger_headings, unfenced_lines, update_warnings,
                        warnings_at_run_start)
 from migration_measure import evidence_html
 from platformgate import PlatformRefusal, require_supported_platform
@@ -93,6 +93,25 @@ def recorded_outcome(ledger):
     return baseline, final, "\n".join([event] + details).strip("\n")
 
 
+def approved_scope(project, ledger, plan):
+    """Use phase titles only when the saved plan is the version approved in this run."""
+    events = list(ledger_headings(ledger.splitlines()))
+    _, _, approvals = list(approval_runs(events))[-1]
+    _, version = approvals[-1]
+    scope = "Folder changes and project checks in approved plan v%s." % version
+    if plan is not None:
+        fingerprint = planstate.plan_fingerprint(project, plan)
+        try:
+            current_approval(ledger, version, fingerprint)
+        except Fail:
+            pass  # Older records may lack the exact approved document.
+        else:
+            phases = planstate.PlanEntries(plan.decode("utf-8")).phases
+            if phases:
+                return scope + " " + " · ".join("Phase %d — %s" % item for item in phases)
+    return scope + " Individual phase titles could not be confirmed from the saved plan."
+
+
 class PrintFailure(Fail):
     def __init__(self, detail, status):
         super().__init__(detail)
@@ -124,7 +143,10 @@ def generate(project, names=None):
         ledger_info, ledger = read(planstate.LEDGER)
         if ledger is None:
             raise Fail("the ledger has no recorded final outcome")
-        baseline, final, outcome = recorded_outcome(ledger.decode("utf-8"))
+        ledger_text = ledger.decode("utf-8")
+        baseline, final, outcome = recorded_outcome(ledger_text)
+        plan_info, plan = read(planstate.PLAN)
+        scope = approved_scope(project, ledger_text, plan)
         # Unlike recovery, this report never uses the ignored-file HMAC key.
         store = checkpoint.read_store(project, read_key=False)
         base_id, final_id = checkpoint.resolve(store, baseline), checkpoint.resolve(store, final)
@@ -140,6 +162,8 @@ def generate(project, names=None):
             planstate.check_folder(project, parent, directory)
             for name, info in ((planstate.LEDGER, ledger_info), (RECEIPT, receipt_info), (".gitignore", ignore)):
                 planstate.check_record(directory, name, info)
+            if plan_info is not None:
+                planstate.check_record(directory, planstate.PLAN, plan_info)
             if (checkpoint.resolve(store, final) != final_id or checkpoint.resolve(store, baseline) != base_id):
                 raise Fail("a recorded checkpoint changed during evidence preparation")
             require_disk(witness, checkpoint.survey(project, store, git_project))
@@ -154,7 +178,7 @@ def generate(project, names=None):
                 raise Fail("stored checkpoint contents differ from their recorded object ID")
             return data
 
-        document = evidence_html(before, after, read_blob, baseline, final, outcome, names)
+        document = evidence_html(before, after, read_blob, baseline, final, outcome, names, scope=scope)
         if (not render_pdf.DOCTYPE.match(document) or render_pdf.PLACEHOLDER.search(document)
                 or render_pdf.SCRIPT.search(document) or render_pdf.static_problems(document)):
             raise Fail("the measured evidence HTML failed the static document content policy")

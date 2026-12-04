@@ -41,7 +41,7 @@ LOCKS = {
     "form: every-file rows": "f6669d7c4c53bdde537c3c4a7c21d8aee48744b80b5116c9c7ae19672e3744c3",
     "form: check rows": "31b603a9cbef514d2ea79073665925653d7869bf1ee47d72ec2e904c6a8e6ec6",
     "plan: review candidates": "73b458fbf9e34fc452866f03b5c8e536fbf103e84b78815cf5230f128b53aba7",
-    "skill: resume": "f5490b6e19ce551bcdeed5622908343098b3f3c7b5bbf9ca866864eb0382c94f",
+    "skill: resume": "f760150f3577b8a500540c65d000ca0f149d5bc5f6db1df61c1f59b8f4d40c72",
     "skill: status lines": "84ebd5d68a2f82e7313c97f5b903f1a4dc4b41b6cb286218eacf70d6566ae93c",
     "skill: before -> after rows": "36a689dfe88158620049072fff6e16168887d8842760be25b0ec5333d58463bf",
     "skill: plan gate": "5fcbefffe4949532c41f3a472ddd993df3f318741175dc84779cc93556b02d16",
