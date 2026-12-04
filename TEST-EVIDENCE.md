@@ -1,5 +1,13 @@
 # Skill validation evidence
 
+## 0.9.0-dev — Round C, 2026-12-04
+
+The comparison starts at `795e0e3`. Its portable selection passed 309 tests. The two new import tests both failed when placed on that checkout. They detected a cycle through a function-local import and a dependency from checkpoint verification back to plan publication and rendering. On the candidate the same tests passed. The 38 installed Python modules have no cycle through their ordinary Python import statements.
+
+The three portable runs on macOS passed 312 of 312 on Python 3.9.6, 3.12.14 and 3.15.2. The full native run of the refactored code passed 691 of 691 on Command Line Tools Python 3.9.6 with the pinned readers, Chrome and loopback available. All four runs had zero failures, errors or skips. The portable runs include the final navigation changes. Fourteen command comparisons matched the base in exit status and both output streams. Thirteen approval scenarios produced the same outcomes on the base and candidate, including recovery after loss of the approved PDF.
+
+The seven-file CLI reading path fell from 24,283 to 16,428 words. Adding the full required file-size section gives 25,093 and 17,238. In a paired run on the same three-file CLI, two fresh agents reached the no-migration verdict after requesting 22,193 and 18,595 words of package instructions. A separate agent printed a migration plan and waited for approval. A resumed session verified the approval and waited on an unanswered warning before backup. The canonical 11-page sample matched the Round B print in all eleven page rasters at 96 dpi. These are local builder checks on synthetic projects.
+
 ## 0.9.0-dev — Round B, 2026-12-04
 
 The candidate is the child of `6940634` titled `Join the folder assessment to build standard 1.22.0`. The bundled standard is pinned to `9c9f1079c66f8e417fffe7d2f987293aa256d128`.

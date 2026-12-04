@@ -1,5 +1,5 @@
 """Use the public planning command on a disposable project and inspect the published bytes."""
-from test_render_map import current_plan
+from map_fixture import current_plan
 import os
 from pathlib import Path
 import subprocess
@@ -92,19 +92,20 @@ class PlanPublication(unittest.TestCase):
         sys.path.insert(0, str(SCRIPTS))
         try:
             import planstate
+            import state_records
         finally:
             sys.path.pop(0)
         previous = self.root / "previous"
         successor = self.root / "successor"
         successor.mkdir()
         (successor / planstate.PLAN).write_bytes(b"successor")
-        real = planstate.exchange
+        real = state_records.exchange
         def change_after_exchange(*args):
             real(*args)
             if not previous.exists():
                 self.state.rename(previous)
                 successor.rename(self.state)
-        with mock.patch.object(planstate, "exchange", side_effect=change_after_exchange):
+        with mock.patch.object(state_records, "exchange", side_effect=change_after_exchange):
             with self.assertRaisesRegex(planstate.Fail, "state directory changed"):
                 planstate.run(self.project, "plan", current_plan("proposed"))
         self.assertEqual((self.state / planstate.PLAN).read_bytes(), b"successor")

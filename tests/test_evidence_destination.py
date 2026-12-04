@@ -77,6 +77,23 @@ class EvidenceDestination(unittest.TestCase):
         self.assertEqual(record, dict(v=1, wrapper=3, launched=True, saved=False, child={"exit": child}))
         self.assertEqual(printed, "")
 
+    def test_evidence_is_written_only_inside_the_evidence_folder(self):
+        (self.folder / "link").symlink_to(self.outside)
+        for output in (self.project / "notes.txt", self.folder / ".." / "escaped.txt",
+                       self.folder / "link" / "x.txt", self.root / "elsewhere.txt"):
+            with self.subTest(out=str(output)):
+                self.output = output
+                code, _, report, _ = self.run_check("printf ran", timeout=5)
+                self.assertEqual(code, 2, report)
+                self.assertIn("must be inside", report)
+                self.assertFalse(output.exists())
+        self.assertEqual(list(self.outside.iterdir()), [])
+        shutil.rmtree(self.state)
+        self.output = self.folder / "x.txt"
+        code, _, report, _ = self.run_check("printf ran", timeout=5)
+        self.assertEqual(code, 2, report)
+        self.assertIn("not there yet", report)
+
     def test_requested_evidence_name_is_preserved_at_admission(self):
         earlier = self.folder / "earlier.txt"
         earlier.write_bytes(b"earlier proof")

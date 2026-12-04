@@ -7,7 +7,7 @@ need one.
 Run from the repository root:  python3 -m unittest discover -s tests -v
 """
 
-from test_render_map import current_plan
+from map_fixture import current_plan
 import contextlib
 import http.server
 import importlib.util

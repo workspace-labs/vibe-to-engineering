@@ -1,5 +1,5 @@
 """Inventory depth, macOS key privacy, and the boundary between private state and the project's index."""
-from test_render_map import current_plan
+from map_fixture import current_plan
 import contextlib
 import io
 import os

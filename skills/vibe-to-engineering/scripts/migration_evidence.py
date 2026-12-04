@@ -13,15 +13,17 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import checkpoint
-import planstate
 import render_pdf
+import state_records
 from final_checkpoint import DISK_MARK, FINAL_LABEL, RECEIPT, receipt_bytes, require_disk
 from gitrun import Fail, blob_id, git
 from mapledger import (FINAL_OUTCOMES, approval_runs, current_approval, ledger_headings, unfenced_lines, update_warnings,
                        warnings_at_run_start)
 from migration_measure import evidence_html
+from plan_entries import PlanEntries, plan_fingerprint
 from platformgate import PlatformRefusal, require_supported_platform
 from private_names import load_name_map
+from project_state import LEDGER, PLAN
 from trusted_tools import external_temp_root
 
 HTML = "Migration-Evidence.html"
@@ -100,13 +102,13 @@ def approved_scope(project, ledger, plan):
     _, version = approvals[-1]
     scope = "Folder changes and project checks in approved plan v%s." % version
     if plan is not None:
-        fingerprint = planstate.plan_fingerprint(project, plan)
+        fingerprint = plan_fingerprint(project, plan)
         try:
             current_approval(ledger, version, fingerprint)
         except Fail:
             pass  # Older records may lack the exact approved document.
         else:
-            phases = planstate.PlanEntries(plan.decode("utf-8")).phases
+            phases = PlanEntries(plan.decode("utf-8")).phases
             if phases:
                 return scope + " " + " · ".join("Phase %d — %s" % item for item in phases)
     return scope + " Individual phase titles could not be confirmed from the saved plan."
@@ -136,16 +138,16 @@ def printed_bytes(project, data, names):
 
 def generate(project, names=None):
     checkpoint.require_untracked_state(project)
-    with planstate.locked_state(project) as (parent, directory):
+    with state_records.locked_state(project) as (parent, directory):
         def read(name):
-            return planstate.snapshot(directory, name)
+            return state_records.snapshot(directory, name)
 
-        ledger_info, ledger = read(planstate.LEDGER)
+        ledger_info, ledger = read(LEDGER)
         if ledger is None:
             raise Fail("the ledger has no recorded final outcome")
         ledger_text = ledger.decode("utf-8")
         baseline, final, outcome = recorded_outcome(ledger_text)
-        plan_info, plan = read(planstate.PLAN)
+        plan_info, plan = read(PLAN)
         scope = approved_scope(project, ledger_text, plan)
         # Unlike recovery, this report never uses the ignored-file HMAC key.
         store = checkpoint.read_store(project, read_key=False)
@@ -159,11 +161,11 @@ def generate(project, names=None):
 
         def current():
             checkpoint.require_untracked_state(project)
-            planstate.check_folder(project, parent, directory)
-            for name, info in ((planstate.LEDGER, ledger_info), (RECEIPT, receipt_info), (".gitignore", ignore)):
-                planstate.check_record(directory, name, info)
+            state_records.check_folder(project, parent, directory)
+            for name, info in ((LEDGER, ledger_info), (RECEIPT, receipt_info), (".gitignore", ignore)):
+                state_records.check_record(directory, name, info)
             if plan_info is not None:
-                planstate.check_record(directory, planstate.PLAN, plan_info)
+                state_records.check_record(directory, PLAN, plan_info)
             if (checkpoint.resolve(store, final) != final_id or checkpoint.resolve(store, baseline) != base_id):
                 raise Fail("a recorded checkpoint changed during evidence preparation")
             require_disk(witness, checkpoint.survey(project, store, git_project))
@@ -190,15 +192,15 @@ def generate(project, names=None):
             # Retire an old PDF first. Even an interruption cannot pair it with the new HTML.
             proposals = {PDF: (pdf_info, None)} if pdf_info else {}
             proposals[HTML] = (html_info, data)
-            planstate.publish(project, parent, directory, proposals, ignore)
+            state_records.publish(project, parent, directory, proposals, ignore)
             pdf_info = None
         html_info, published = read(HTML)
         if published != data:
             raise Fail("the published evidence HTML changed during preparation")
         pdf = printed_bytes(project, data, names)
         current()
-        planstate.check_record(directory, HTML, html_info)
-        planstate.publish(project, parent, directory, {PDF: (pdf_info, pdf)}, ignore)
+        state_records.check_record(directory, HTML, html_info)
+        state_records.publish(project, parent, directory, {PDF: (pdf_info, pdf)}, ignore)
 
 
 def main(argv=None):

@@ -13,6 +13,9 @@
 - At completion or an owner stop, account for each finding and say which requested work can proceed. Identify the checks a new maintainer can run and offer to keep private checks with the project.
 - List every program and template in the repository map. If the approved PDF is lost or replaced, explain how to restore it or publish the next version.
 
+- A small project can reach its folder verdict before loading the plan, map or recovery instructions. The stage index directs a returning agent to the approval and warning rules for the saved stage.
+- Plan reading and state publication now have shared owners. Checking a final checkpoint no longer imports the map renderer. The original commands and saved plans keep working.
+
 ## [0.8.0-dev] - 2026-11-30
 
 - Mask pieces assembled by Ruby and PHP format calls in named arguments. Restrict the HTTP readability exception to complete methods, character sets and media types.

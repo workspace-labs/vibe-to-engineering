@@ -4,6 +4,7 @@ from typing import NamedTuple, Optional
 
 from gitrun import Fail
 from plan_sections import PublicFormError
+from project_state import STATE_DIR, project_file
 
 SAFE_VERSION = re.compile(r"[A-Za-z0-9._-]+")
 APPROVAL_EVENT = re.compile(r"PLAN APPROVED v(\S+)\Z")
@@ -178,11 +179,15 @@ APPROVED_PRESENTATION = "Approved presentation: "
 PLAN_PDF = "Engineering-Migration-Plan.pdf"
 
 
+def pending_presentation(ledger):
+    previous = ledger or b""
+    separator = b"\n" if previous and not previous.endswith(b"\n") else b""
+    return previous + separator + b"Plan presentation: pending\n"
+
+
 def check_presentation(project, lines, fingerprint, token, *, approved_line=None):
     """Match the agent's presentation receipt to the actual documents and its approval."""
     import hashlib
-    from render_map import project_file
-    from checkpoint import STATE_DIR
 
     # These lines are reserved to the publisher, including inside an unfinished owner note.
     records = [(index, row[len(PRESENTATION):].split()) for index, row in enumerate(lines)

@@ -259,12 +259,13 @@ def render_plan(argv, names=None, *, project=None, derived=False, receipts=None,
     """Print a public plan or a derived report; only the canonical pair can grant approval."""
     if len(argv) != 3:
         return print_document(argv, names, project=project)
-    from checkpoint import STATE_DIR, require_untracked_state
+    from project_state import LEDGER, PLAN, STATE_DIR, require_untracked_state
     from plan_sections import PublicFormError, check_plan_form
     from private_names import load_name_map
-    from mapledger import NoMatchingApproval, PLAN_PDF, check_approved_presentation, current_approval
-    from planstate import (LEDGER, PLAN, PlanEntries, check_record, locked_state, pending_presentation,
-                           plan_fingerprint, publish, snapshot)
+    from mapledger import (NoMatchingApproval, PLAN_PDF, check_approved_presentation, current_approval,
+                           pending_presentation)
+    from plan_entries import PlanEntries, plan_fingerprint
+    from state_records import check_record, locked_state, publish, snapshot
 
     html = Path(argv[1]).expanduser().resolve()
     if not html.is_file():
@@ -387,7 +388,7 @@ def print_document(argv, names=None, *, project=None, source=None, quiet=False):
         return 1
     requested_pdf = Path(argv[2])
     pdf = output_path(requested_pdf, html)
-    from checkpoint import STATE_DIR, require_untracked_state
+    from project_state import STATE_DIR, require_untracked_state
     state_owner = next((part.parent for part in pdf.parents if part.name.casefold() == STATE_DIR), None)
     if state_owner is not None:
         require_untracked_state(state_owner)
@@ -457,7 +458,7 @@ def main(argv, *, derived=False):
     except PlatformRefusal as error:
         print("render_pdf.py: error: %s" % error, file=sys.stderr)
         return 1
-    from checkpoint import TrackedState
+    from project_state import TrackedState
     from plan_sections import PublicFormError
     from gitrun import Fail
     try:

@@ -6,7 +6,7 @@ startup: Apple's CLT Python may create user cache files before script code runs.
 That macOS case proves no additional script-side changes, not native unsupported
 platform behavior or absence of interpreter-startup writes.
 """
-from test_render_map import current_plan
+from map_fixture import current_plan
 import contextlib
 import hashlib
 import io

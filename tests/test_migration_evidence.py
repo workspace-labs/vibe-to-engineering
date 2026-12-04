@@ -161,7 +161,7 @@ class EvidencePublication(Fixture):
         state = project / STATE
         ledger = (APPROVED + terminal(GREEN, "00-baseline", "01-final") + APPROVED + ACCEPTED
                   + terminal(GAPS, "r2-00-baseline", "r2-09-final", (GAP,)))
-        write(state / evidence.planstate.LEDGER, ledger.encode())
+        write(state / evidence.LEDGER, ledger.encode())
         return project, state
 
     def call(self, project):
@@ -173,7 +173,7 @@ class EvidencePublication(Fixture):
 
     def test_missing_checkpoint_unverified_and_protected_file_drift_refused(self):
         project, state = self.prepare()
-        ledger = state / evidence.planstate.LEDGER
+        ledger = state / evidence.LEDGER
         record = ledger.read_bytes()
         ledger.write_bytes(record.replace(b"r2-09-final", b"r2-10-final"))
         self.assertIn("no checkpoint named", self.call(project)[1])
@@ -238,11 +238,11 @@ class EvidencePublication(Fixture):
     def test_real_pair_pipeline_excludes_secret_reads_and_retains_html_on_print_failure(self):
         project, state = self.prepare()
         self.tool(project, "verify", "r2-09-final")
-        ledger = state / evidence.planstate.LEDGER
+        ledger = state / evidence.LEDGER
         original = ledger.read_bytes()
         write(state / evidence.HTML, b"old previous run")
         write(state / evidence.PDF, b"%PDF-old previous run")
-        write(state / evidence.planstate.PLAN, b"approved plan bytes\n")
+        write(state / evidence.PLAN, b"approved plan bytes\n")
         oid = self.store_git(project, "rev-parse", "refs/checkpoints/r2-09-final:.env")
         original_git = evidence.git
         def guarded_git(args, **kwargs):
@@ -267,7 +267,7 @@ class EvidencePublication(Fixture):
             self.assertIn(detail, html)
         self.assertNotIn("SYNTHETIC=unread", html)
         self.assertEqual(ledger.read_bytes(), original)
-        self.assertEqual((state / evidence.planstate.PLAN).read_bytes(), b"approved plan bytes\n")
+        self.assertEqual((state / evidence.PLAN).read_bytes(), b"approved plan bytes\n")
 
         def emit_pdf(argv, names, *, project):
             self.assertEqual(Path(argv[1]).read_bytes(), html.encode())
@@ -310,7 +310,7 @@ class EvidencePublication(Fixture):
         self.tool(project, "verify", "r2-09-final")
         write(state / evidence.HTML, b"previous page")
         write(state / evidence.PDF, b"%PDF-previous")
-        with mock.patch.object(evidence.planstate, "exchange", side_effect=OSError("interrupted")):
+        with mock.patch.object(evidence.state_records, "exchange", side_effect=OSError("interrupted")):
             self.assertIn("interrupted", self.call(project)[1])
         self.assertEqual((state / evidence.PDF).read_bytes(), b"%PDF-previous")
         self.assertEqual((state / evidence.HTML).read_bytes(), b"previous page")

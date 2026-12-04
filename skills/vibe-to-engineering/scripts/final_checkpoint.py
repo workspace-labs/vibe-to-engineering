@@ -5,6 +5,9 @@ import os
 import re
 
 from gitrun import Fail
+from project_state import require_untracked_state
+from state_records import publish, snapshot
+from store_transaction import ACTIVE
 from watched import watched_names
 
 FINAL_LABEL = re.compile(r"(?P<prefix>r[1-9][0-9]*-)?[0-9]{2,}-final\Z")
@@ -42,9 +45,6 @@ def receipt_bytes(label, commit):
 
 def record_verified(project, label, commit):
     # The enclosing verify transaction already holds the live state directory lock.
-    from checkpoint import require_untracked_state
-    from planstate import publish, snapshot
-    from store_transaction import ACTIVE
     tx = ACTIVE.get()
     if tx is None:
         raise Fail("final checkpoint verification needs the locked state directory")

@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
-from test_render_map import APPROVAL, MapFixture, SCRIPTS
+from map_fixture import APPROVAL, MapFixture, SCRIPTS
 
 
 class NameMapPortable(unittest.TestCase):

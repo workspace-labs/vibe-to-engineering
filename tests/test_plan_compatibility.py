@@ -8,7 +8,7 @@ import sys
 import unittest
 from unittest import mock
 
-from test_render_map import APPROVAL, MapFixture, SCOPE_SENTENCE
+from map_fixture import APPROVAL, MapFixture, SCOPE_SENTENCE
 
 SKILL = Path(__file__).resolve().parents[1] / "skills/vibe-to-engineering"
 with mock.patch.object(sys, "path", [str(SKILL / "scripts")] + sys.path):

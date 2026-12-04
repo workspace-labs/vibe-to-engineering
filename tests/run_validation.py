@@ -24,11 +24,11 @@ from validation_prerequisites import validation_identity, worker_environment
 
 ROOT = Path(__file__).resolve().parents[1]
 PORTABLE = (
-    "test_package", "test_standard_alignment", "test_reader_platform", "test_a1_matrix_regressions", "test_emission_result",
+    "test_script_imports", "test_package", "test_standard_alignment", "test_reader_platform", "test_a1_matrix_regressions", "test_emission_result",
     "test_protocol", "test_env_literal.Grammar", "test_r2_confidentiality.EmissionModule",
     "test_f3_ambiguous.AmbiguousCollection", "test_platform_evidence",
     "test_platform_render", "test_confidential_names.NameMapPortable", "test_enrolled_isolation", "test_recovery_review",
-    "test_scratch_retention", "test_secret_scalars", "test_render_map.MapPortable",
+    "test_scratch_retention", "test_secret_scalars", "test_render_map.MapPortable", "test_map_approval.MapApproval",
     "test_round3_state.TreeInventory", "test_review_protocol", "test_validation_prerequisites",
     "test_workflow_decisions", "test_validation_scope",
     "test_plan_trees.PlanTrees", "test_migration_measure.MigrationMeasure", "test_migration_evidence.EvidenceLedger",
